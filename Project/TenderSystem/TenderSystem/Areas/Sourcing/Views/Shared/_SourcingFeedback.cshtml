@@ -1,0 +1,24 @@
+@{
+    var error = TempData["TenderError"] as string;
+    var invitationError = TempData["InvitationError"] as string;
+    var success = TempData["InvitationSuccess"] as string;
+    var requestError = TempData["RequestError"] as string;
+    var requestSuccess = TempData["RequestSuccess"] as string;
+    var message = error ?? invitationError ?? requestError ?? success ?? requestSuccess;
+    var heading = requestError is not null || requestSuccess is not null
+        ? "Review decision"
+        : error is not null || invitationError is not null ? "Tender action blocked" : "Tender updated";
+}
+@if (message is not null)
+{
+    <dialog class="sourcing-confirm-dialog" data-sourcing-feedback aria-labelledby="sourcingFeedbackTitle">
+        <div class="sourcing-confirm-header">
+            <h2 id="sourcingFeedbackTitle">@heading</h2>
+            <button type="submit" form="dismissSourcingFeedback" class="btn-close" aria-label="Close"></button>
+        </div>
+        <div class="sourcing-confirm-body"><p>@message</p></div>
+        <form method="dialog" class="sourcing-confirm-footer" id="dismissSourcingFeedback">
+            <button type="submit" class="btn btn-brand" autofocus>OK</button>
+        </form>
+    </dialog>
+}

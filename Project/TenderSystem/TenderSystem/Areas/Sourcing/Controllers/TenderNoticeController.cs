@@ -28,6 +28,11 @@ public class TenderNoticeController(ApplicationDbContext db) : Controller
                 .Select(i => new TenderSystem.Areas.Sourcing.Models.TenderNoticeItem
                 { Name = i.ItemName, Quantity = i.Quantity, Unit = i.Unit, Specifications = i.Specifications }).ToList()
         }).SingleOrDefaultAsync();
-        return model is null ? NotFound() : View(model);
+        if (model is null)
+        {
+            return NotFound();
+        }
+
+        return View("Index", model);
     }
 }

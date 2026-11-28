@@ -7,15 +7,15 @@ const next = setup.querySelector('[data-tender-next]');
 const save = setup.querySelector('[data-tender-save]');
 const publish = setup.querySelector('[data-tender-publish]');
 const publishConfirmation = document.getElementById('tenderPublishConfirmation');
-const publishCancel = setup.querySelector('[data-tender-publish-cancel]');
-const publishConfirm = setup.querySelector('[data-tender-publish-confirm]');
+const publishCancelButtons = publishConfirmation.querySelectorAll('[data-tender-publish-cancel]');
+const publishConfirm = publishConfirmation.querySelector('[data-tender-publish-confirm]');
 
 publish?.addEventListener('click', () => {
     publishConfirmation.showModal();
     publishConfirm.disabled = false;
     publish.setAttribute('aria-expanded', 'true');
 });
-publishCancel?.addEventListener('click', () => publishConfirmation.close());
+publishCancelButtons.forEach(button => button.addEventListener('click', () => publishConfirmation.close()));
 publishConfirmation?.addEventListener('keydown', event => {
     if (event.key === 'Escape') event.stopPropagation();
 });
@@ -27,11 +27,16 @@ publishConfirmation?.addEventListener('close', () => {
 let current = 0;
 
 const questionGroups = [...setup.querySelectorAll('[data-question-prefix]')];
-const weightInCents = input => Math.round((input.valueAsNumber || 0) * 100);
+function weightInCents(input) {
+    return Math.round((input.valueAsNumber || 0) * 100);
+}
 
 function updateQuestionWeights(group) {
-    const total = [...group.querySelectorAll('[data-tender-questions] [data-tender-weight]')]
-        .reduce((sum, input) => sum + weightInCents(input), 0);
+    const weights = group.querySelectorAll('[data-tender-questions] [data-tender-weight]');
+    let total = 0;
+    for (const input of weights) {
+        total += weightInCents(input);
+    }
     const limit = Math.round(Number(group.dataset.questionLimit) * 100);
     group.querySelector('[data-tender-weight-total]').textContent =
         (total / 100).toFixed(2) + '% used of ' + (limit / 100) + '%';
@@ -81,18 +86,27 @@ questionGroups.forEach(group => {
             row.querySelector('[data-tender-weight]').dataset.autoWeight = '';
             questions.append(row);
         }
-        const weights = [...questions.querySelectorAll('[data-tender-weight]')];
-        const automatic = weights.filter(input => input.hasAttribute('data-auto-weight'));
-        const manualTotal = weights.filter(input => !input.hasAttribute('data-auto-weight'))
-            .reduce((sum, input) => sum + weightInCents(input), 0);
+        const weights = questions.querySelectorAll('[data-tender-weight]');
+        const automatic = [];
+        let manualTotal = 0;
+        for (const input of weights) {
+            if (input.hasAttribute('data-auto-weight')) {
+                automatic.push(input);
+            } else {
+                manualTotal += weightInCents(input);
+            }
+        }
         const available = Math.max(0, Math.round(Number(group.dataset.questionLimit) * 100) - manualTotal);
         if (automatic.length) {
             const share = Math.floor(available / automatic.length);
             const remainder = available % automatic.length;
-            automatic.forEach((input, index) => {
-                const cents = share + (index < remainder ? 1 : 0);
-                input.value = cents > 0 ? (cents / 100).toFixed(2) : '';
-            });
+            for (let index = 0; index < automatic.length; index++) {
+                let cents = share;
+                if (index < remainder) {
+                    cents++;
+                }
+                automatic[index].value = cents > 0 ? (cents / 100).toFixed(2) : '';
+            }
         }
         numberQuestions(group);
         questions.querySelector('[data-question-name]').focus();

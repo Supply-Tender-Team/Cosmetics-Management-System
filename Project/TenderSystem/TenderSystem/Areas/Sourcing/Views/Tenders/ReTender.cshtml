@@ -4,16 +4,18 @@
 }
 @section Styles {
     <link rel="stylesheet" href="~/css/requester.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/sourcing-studio-headers.css" asp-append-version="true" />
 }
 
-<div class="requester-dashboard requester-list-page">
-    <div class="requester-list-heading">
+<div class="requester-dashboard requester-list-page sourcing-studio-list">
+    <div class="requester-list-heading sourcing-studio-header sourcing-retender-header">
         <div>
             <span class="requester-eyebrow">@Model.Source.Requisition.RequestNumber</span>
             <h1 class="page-title">Re-Tender</h1>
             <p class="text-muted mb-0">@Model.Source.Title</p>
         </div>
-        <a class="btn btn-outline-secondary" asp-action="ReTenderQueue">Back to eligible tenders</a>
+        <img class="sourcing-studio-header__photo" src="~/images/sourcing-studio-tenders.jpg" asp-append-version="true" alt="" />
+        <a class="btn btn-outline-secondary sourcing-retender-back" asp-action="ReTenderQueue">Back to eligible tenders</a>
     </div>
 
     <section class="requester-panel">
@@ -22,7 +24,7 @@
             <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
             <div class="col-md-6">
                 <label asp-for="Deadline" class="form-label">New submission deadline</label>
-                <input asp-for="Deadline" type="date" min="@DateTime.Today.ToString("yyyy-MM-dd")"
+                <input asp-for="Deadline" type="date" min="@((Model.Source.Requisition.SubmittedAt ?? Model.Source.Requisition.CreatedAt).ToString("yyyy-MM-dd"))"
                        max="@Model.Source.Requisition.TargetDate.ToString("yyyy-MM-dd")" class="form-control" aria-describedby="retenderDeadlineHelp" required />
                 <div id="retenderDeadlineHelp" class="form-text">Request needed by @Model.Source.Requisition.TargetDate.ToString("dd MMM yyyy")</div>
                 <span asp-validation-for="Deadline" class="text-danger"></span>

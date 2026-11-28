@@ -14,7 +14,10 @@ public class DashboardController : Controller
     private const int PreviewLimit = 5;
     private readonly ApplicationDbContext _db;
 
-    public DashboardController(ApplicationDbContext db) => _db = db;
+    public DashboardController(ApplicationDbContext db)
+    {
+        _db = db;
+    }
 
     public async Task<IActionResult> Index(string? search, CancellationToken cancellationToken)
     {
@@ -71,7 +74,7 @@ public class DashboardController : Controller
             .Select(group => new { Status = group.Key, Count = group.Count() })
             .ToDictionaryAsync(row => row.Status, row => row.Count, cancellationToken);
 
-        return View(new SourcingDashboardViewModel
+        var model = new SourcingDashboardViewModel
         {
             ClosingDays = closingDays.ToArray(),
             RequestStatuses =
@@ -91,6 +94,8 @@ public class DashboardController : Controller
                 .Select(request => new SourcingDashboardRow(request.Id, request.RequestNumber, request.Title,
                     request.SubmittedAt ?? request.CreatedAt, request.Priority, request.Status))
                 .ToListAsync(cancellationToken)
-        });
+        };
+
+        return View("Index", model);
     }
 }

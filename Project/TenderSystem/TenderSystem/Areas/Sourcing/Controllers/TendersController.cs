@@ -33,13 +33,17 @@ public class TendersController(ApplicationDbContext db, UserManager<ApplicationU
 
         ViewData["SearchTerm"] = searchTerm;
         ViewData["Status"] = status;
-        return View(await query.Include(t => t.Requisition).LatestActivityFirst(db).ToListAsync());
+        var tenders = await query.Include(t => t.Requisition).LatestActivityFirst(db).ToListAsync();
+        return View("Index", tenders);
     }
 
     [HttpGet]
-    public async Task<IActionResult> ReTenderQueue() =>
-        View(await EligibleForReTender().Include(t => t.Requisition)
-            .LatestActivityFirst(db).ToListAsync());
+    public async Task<IActionResult> ReTenderQueue()
+    {
+        var tenders = await EligibleForReTender().Include(t => t.Requisition)
+            .LatestActivityFirst(db).ToListAsync();
+        return View("ReTenderQueue", tenders);
+    }
 
     [HttpGet]
     public async Task<IActionResult> ReTender(int id)
@@ -49,14 +53,14 @@ public class TendersController(ApplicationDbContext db, UserManager<ApplicationU
         if (source is null) return NotFound();
 
         var target = source.Requisition.TargetDate.Date;
-        var defaultDeadline = DateTime.Today.AddDays(7);
-        var model = new ReTenderSetup
-        {
-            Source = source,
-            Deadline = target < DateTime.Today ? null : target < defaultDeadline ? target : defaultDeadline
-        };
+        var sent = (source.Requisition.SubmittedAt ?? source.Requisition.CreatedAt).Date;
+        DateTime? deadline = sent <= target
+            ? new DateTime(Math.Clamp(DateTime.Today.AddDays(7).Ticks, sent.Ticks, target.Ticks))
+            : null;
+
+        var model = new ReTenderSetup { Source = source, Deadline = deadline };
         await LoadDepartmentReviewers(source.Requisition.DepartmentId, await LoadFixedReviewers(), model.DepartmentReviewers);
-        return View(model);
+        return View("ReTender", model);
     }
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -86,7 +90,7 @@ public class TendersController(ApplicationDbContext db, UserManager<ApplicationU
         ValidateSubmissionDeadline(deadline, source.Requisition.TargetDate, source.Requisition.SubmittedAt ?? source.Requisition.CreatedAt);
         if (!model.DepartmentReviewers.Any(option => option.Value == departmentReviewerId))
             ModelState.AddModelError(nameof(model.DepartmentReviewerId), "Select an eligible department representative.");
-        if (!ModelState.IsValid) return View(model);
+        if (!ModelState.IsValid) return View("ReTender", model);
 
         var tender = new Tender
         {
@@ -132,16 +136,22 @@ public class TendersController(ApplicationDbContext db, UserManager<ApplicationU
             model.Title = request.Title;
             model.Description = request.Reason;
         }
-        return View(model);
+        return View("Create", model);
     }
 
     [HttpPost, ValidateAntiForgeryToken]
     [RequestFormLimits(ValueCountLimit = 2200)]
-    public Task<IActionResult> Create(TenderSetup model) => SaveNewTenderAsync(model, publishNow: false);
+    public Task<IActionResult> Create(TenderSetup model)
+    {
+        return SaveNewTenderAsync(model, publishNow: false);
+    }
 
     [HttpPost, ValidateAntiForgeryToken]
     [RequestFormLimits(ValueCountLimit = 2200)]
-    public Task<IActionResult> PublishNew(TenderSetup model) => SaveNewTenderAsync(model, publishNow: true);
+    public Task<IActionResult> PublishNew(TenderSetup model)
+    {
+        return SaveNewTenderAsync(model, publishNow: true);
+    }
 
     private async Task<IActionResult> SaveNewTenderAsync(TenderSetup model, bool publishNow)
     {
@@ -154,9 +164,17 @@ public class TendersController(ApplicationDbContext db, UserManager<ApplicationU
             ModelState.AddModelError(string.Empty, "Return this request for correction: technical and financial weights must total 100%.");
         if (model.TechnicalWeight == 0 && model.Questions.Count > 0)
             ModelState.AddModelError(nameof(model.Questions), "Financial-only tenders do not accept technical questions.");
-        if (model.TechnicalWeight > 0 && (model.Questions.Count == 0 || model.Questions.Sum(q => q.Weight) != model.TechnicalWeight ||
-            model.Questions.Any(q => decimal.Round(q.Weight, 2) != q.Weight)))
-            ModelState.AddModelError(nameof(model.Questions), $"Distribute exactly {model.TechnicalWeight:0.##}% across the technical questions.");
+        if (model.TechnicalWeight > 0)
+        {
+            var hasInvalidTechnicalQuestions = model.Questions.Count == 0
+                || model.Questions.Sum(question => question.Weight) != model.TechnicalWeight
+                || model.Questions.Any(question => decimal.Round(question.Weight, 2) != question.Weight);
+
+            if (hasInvalidTechnicalQuestions)
+            {
+                ModelState.AddModelError(nameof(model.Questions), $"Distribute exactly {model.TechnicalWeight:0.##}% across the technical questions.");
+            }
+        }
         model.SupplierIds = model.SupplierIds.Distinct().ToArray();
         if ((publishNow && model.SupplierIds.Length == 0) || model.SupplierIds.Any(id =>
                 !model.Suppliers.Any(s => s.Value == id.ToString() && (string.IsNullOrEmpty(model.SupplierCategory) || s.Group!.Name == model.SupplierCategory))))
@@ -165,7 +183,7 @@ public class TendersController(ApplicationDbContext db, UserManager<ApplicationU
             ModelState.AddModelError(nameof(model.DepartmentReviewerId), "Select an eligible representative from the requesting department.");
         if (publishNow && !model.CommitteeReady)
             ModelState.AddModelError(string.Empty, CommitteeAssignmentMessage(model.FixedReviewers));
-        if (!ModelState.IsValid) return View(nameof(Create), model);
+        if (!ModelState.IsValid) return View("Create", model);
 
         var officer = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (officer is null || await users.FindByIdAsync(officer) is null) return Forbid();
@@ -177,7 +195,7 @@ public class TendersController(ApplicationDbContext db, UserManager<ApplicationU
         if (updated == 0)
         {
             ModelState.AddModelError(nameof(model.RequestId), "This request is no longer available for conversion.");
-            return View(nameof(Create), model);
+            return View("Create", model);
         }
 
         var budget = await db.PurchaseRequisitions.Where(r => r.Id == model.RequestId).Select(r => r.EstimatedBudget).SingleAsync();
@@ -246,15 +264,18 @@ public class TendersController(ApplicationDbContext db, UserManager<ApplicationU
         return RedirectToAction(nameof(Details), new { id = tender.Id });
     }
 
-    private void ValidateSubmissionDeadline(DateTime? deadline, DateTime? requestTargetDate, DateTime? requestSubmittedAt = null)
+    private void ValidateSubmissionDeadline(DateTime? deadline, DateTime? requestTargetDate, DateTime? requestSubmittedAt,
+        bool publishing = false)
     {
-        if (deadline is null || deadline.Value.Date < DateTime.Today)
-            ModelState.AddModelError(nameof(TenderSetup.Deadline), "Choose today or a later submission date.");
+        if (deadline is null)
+            ModelState.AddModelError(nameof(TenderSetup.Deadline), "Choose a submission deadline.");
         else if (requestSubmittedAt is DateTime sentAt && deadline.Value.Date < sentAt.Date)
             ModelState.AddModelError(nameof(TenderSetup.Deadline), "The submission deadline cannot be before the request was sent.");
         else if (requestTargetDate is DateTime targetDate && deadline.Value.Date > targetDate.Date)
             ModelState.AddModelError(nameof(TenderSetup.Deadline),
                 $"The submission deadline must be on or before the request's needed-by date ({targetDate:dd MMM yyyy}).");
+        else if (publishing && deadline.Value.Date < DateTime.UtcNow.Date)
+            ModelState.AddModelError(nameof(TenderSetup.Deadline), "To publish, choose a submission deadline that has not passed (UTC).");
     }
 
     public async Task<IActionResult> Details(int id, string? category)
@@ -319,7 +340,7 @@ public class TendersController(ApplicationDbContext db, UserManager<ApplicationU
             .Where(s => s.Status == "Approved" && (category == null || s.Category.Trim() == category) && s.User.IsActive && !s.Invitations.Any(i => i.TenderId == id))
             .OrderBy(s => s.CompanyName).ThenBy(s => s.Id)
             .Select(s => new SelectListItem(s.CompanyName, s.Id.ToString())).ToListAsync();
-        return View(tender);
+        return View("Details", tender);
     }
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -336,7 +357,7 @@ public class TendersController(ApplicationDbContext db, UserManager<ApplicationU
         }
         var requestedDeadline = deadline ?? tender.SubmissionDeadline;
         ValidateSubmissionDeadline(requestedDeadline, tender.Requisition.TargetDate,
-            tender.Requisition.SubmittedAt ?? tender.Requisition.CreatedAt);
+            tender.Requisition.SubmittedAt ?? tender.Requisition.CreatedAt, publishing: true);
         if (!ModelState.IsValid)
         {
             TempData["TenderError"] = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));

@@ -3,26 +3,26 @@
     ViewData["Title"] = "Tenders eligible for re-tendering";
 }
 @section Styles {
+    <link rel="stylesheet" href="~/css/sourcing-studio-headers.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/requester.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/sourcing-modals.css" asp-append-version="true" />
+}
+@section Scripts {
+    <script src="~/js/sourcing-tender-invitations.js" asp-append-version="true" defer></script>
 }
 
-<div class="requester-dashboard requester-list-page">
-    <div class="requester-list-heading">
+<div class="requester-dashboard requester-list-page sourcing-studio-list">
+    <div class="requester-list-heading sourcing-studio-header">
         <div>
             <span class="requester-eyebrow">Sourcing workspace</span>
             <h1 class="page-title">@ViewData["Title"]</h1>
             <p class="text-muted mb-0">Tenders marked Retender Required that are still the latest cycle for their request.</p>
         </div>
+        <img class="sourcing-studio-header__photo" src="~/images/sourcing-studio-tenders.jpg" asp-append-version="true" alt="" />
         <a class="btn btn-outline-secondary" asp-action="Index">Back to tenders</a>
     </div>
 
-    @if (TempData["TenderError"] is string error)
-    {
-        TempData["ToastTitle"] = "Re-Tender";
-        TempData["ToastMessage"] = error;
-        TempData["ToastType"] = "warning";
-        <partial name="_Toast" />
-    }
+    <partial name="_SourcingFeedback" />
 
     <section class="requester-panel">
         @if (Model.Count == 0)
@@ -40,7 +40,11 @@
                         @foreach (var tender in Model)
                         {
                             <tr>
-                                <td><a asp-action="Details" asp-route-id="@tender.Id">@tender.Title</a></td>
+                                <td>
+                                    <a class="requester-text-link" asp-action="Details" asp-route-id="@tender.Id"
+                                       aria-label="View @tender.TenderNumber: @tender.Title">@tender.TenderNumber</a>
+                                    <div>@tender.Title</div>
+                                </td>
                                 <td>@tender.Requisition.RequestNumber</td>
                                 <td><a class="btn btn-brand" asp-action="ReTender" asp-route-id="@tender.Id">Re-Tender</a></td>
                             </tr>
