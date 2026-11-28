@@ -17,34 +17,36 @@ public class AuditLogsController : Controller
 
     public AuditLogsController(ApplicationDbContext db) => _db = db;
 
+    // GET: the audit log list with search, date range and pages (the filter form uses GET too).
+    [HttpGet]
     public async Task<IActionResult> Index(string? search, string? from, string? to, int page = 1)
     {
+        // Step 1: clean the search text.
         search = search?.Trim();
-        if (search?.Length > 100) search = search[..100];
+        if (search?.Length > 100) search = search.Substring(0, 100);
 
+        // Step 2: validate the dates. If something is wrong, show the page with the error and no rows.
         var model = new AuditLogsPageModel { Search = search, From = from, To = to };
-        DateTime? fromDate = null;
-        DateTime? toDate = null;
-        if (!string.IsNullOrWhiteSpace(from))
-        {
-            if (DateTime.TryParseExact(from, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
-                fromDate = parsed;
-            else
-                model.Error = "Enter a valid From date.";
-        }
-        if (!string.IsNullOrWhiteSpace(to))
-        {
-            if (DateTime.TryParseExact(to, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
-                toDate = parsed;
-            else
-                model.Error = "Enter a valid To date.";
-        }
-        if (fromDate > toDate && toDate.HasValue)
+        DateTime? fromDate = ParseDate(from, out bool fromIsValid);
+        if (!fromIsValid) model.Error = "Enter a valid From date.";
+        DateTime? toDate = ParseDate(to, out bool toIsValid);
+        if (!toIsValid) model.Error = "Enter a valid To date.";
+
+        if (fromDate.HasValue && toDate.HasValue && fromDate > toDate)
             model.Error = "From date must be on or before To date.";
         if (toDate == DateTime.MaxValue.Date)
             model.Error = "Choose an earlier To date.";
+        // Global statistics are calculated before the list filters.
+        var todayUtc = DateTime.UtcNow.Date;
+        var allLogs = _db.AuditLogs.AsNoTracking();
+        model.AllRecords = await allLogs.CountAsync();
+        model.TodayRecords = await allLogs.CountAsync(log => log.CreatedAt >= todayUtc && log.CreatedAt < todayUtc.AddDays(1));
+        model.UniqueActors = await allLogs.Where(log => log.UserId != null).Select(log => log.UserId).Distinct().CountAsync();
+        model.UniqueActionTypes = await allLogs.Select(log => log.Action).Distinct().CountAsync();
+
         if (model.Error is not null) return View(model);
 
+        // Step 3: build the query. "query" is an IQueryable: the filters are added first and the database runs it later.
         var query = _db.AuditLogs.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -60,6 +62,7 @@ public class AuditLogsController : Controller
         if (fromDate.HasValue) query = query.Where(log => log.CreatedAt >= fromDate.Value);
         if (toDate.HasValue) query = query.Where(log => log.CreatedAt < toDate.Value.AddDays(1));
 
+        // Step 4: pagination. Count all matching rows, then read only the rows of the current page (newest first).
         model.TotalCount = await query.CountAsync();
         model.PageCount = Math.Max(1, (int)Math.Ceiling(model.TotalCount / (double)PageSize));
         model.Page = Math.Min(Math.Max(page, 1), model.PageCount);
@@ -75,10 +78,28 @@ public class AuditLogsController : Controller
                 HasHiddenDetails = log.NewValues != null || log.OldValues != null
             }).ToListAsync();
 
+        // Step 5: add a readable name to each row (for example "Tender TND-2026-0007: Packaging").
         var labels = await LabelsAsync(model.Logs.Select(row => (row.EntityName, row.EntityId)));
         foreach (var row in model.Logs)
-            if (labels.TryGetValue((row.EntityName, row.EntityId), out var label)) row.EntityLabel = label;
+        {
+            if (labels.TryGetValue((row.EntityName, row.EntityId), out var label))
+                row.EntityLabel = label;
+        }
         return View(model);
+    }
+
+    // Reads a date typed as yyyy-MM-dd. Returns null when the text is empty.
+    // isValid is false when the text is not a date.
+    private static DateTime? ParseDate(string? text, out bool isValid)
+    {
+        isValid = true;
+        if (string.IsNullOrWhiteSpace(text)) return null;
+
+        if (DateTime.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+            return date;
+
+        isValid = false;
+        return null;
     }
 
     /// <summary>
@@ -91,7 +112,14 @@ public class AuditLogsController : Controller
         var list = records.Distinct().ToList();
         var labels = new Dictionary<(string Entity, string Id), string>();
         List<int> Ids(string entity) => list.Where(r => r.Entity == entity && int.TryParse(r.Id, out _)).Select(r => int.Parse(r.Id)).ToList();
-        static string Cut(string? text, int max) => string.IsNullOrEmpty(text) ? "" : text.Length <= max ? text : text[..(max - 1)] + "…";
+
+        // Shortens a long name so it fits in the table ("…" at the end).
+        static string Cut(string? text, int max)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            if (text.Length <= max) return text;
+            return text.Substring(0, max - 1) + "…";
+        }
 
         var userIds = list.Where(r => r.Entity == "ApplicationUser").Select(r => r.Id).ToList();
         if (userIds.Count > 0)
@@ -160,6 +188,10 @@ public class AuditLogsPageModel
     public string? Error { get; set; }
     public int Page { get; set; } = 1;
     public int PageCount { get; set; } = 1;
+    public int AllRecords { get; set; }
+    public int TodayRecords { get; set; }
+    public int UniqueActors { get; set; }
+    public int UniqueActionTypes { get; set; }
     public int TotalCount { get; set; }
     public List<AuditLogRow> Logs { get; set; } = [];
 }

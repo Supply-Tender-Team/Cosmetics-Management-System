@@ -5,31 +5,19 @@
 
 @section Styles {
     <link rel="stylesheet" href="~/css/admin-chrome.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/users.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/departments.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/admin-modal.css" asp-append-version="true" />
-    <style>
-        .departments-page .department-panel { transition: border-color .18s ease-out; }
-        @@media (hover: hover) and (pointer: fine) {
-            .departments-page .department-panel:hover { border-color: var(--dusty-rose); }
-        }
-        @@media (prefers-reduced-motion: no-preference) {
-            .departments-page .department-panel { animation: department-card-enter .28s ease-out backwards; }
-            @@keyframes department-card-enter { from { opacity: 0; transform: translateY(5px); } }
-        }
-        @@media (prefers-reduced-motion: reduce) {
-            .departments-page .department-panel { animation: none; transition: none; }
-        }
-    </style>
 }
 
-<div class="departments-page">
-    <div class="department-heading d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+<div class="departments-page users-page">
+    <header class="department-heading users-heading d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
         <div>
-            <h1 class="page-title mb-1">Departments Management</h1>
+            <h1 class="page-title mb-1"><i class="bi bi-diagram-3 users-heading-icon" aria-hidden="true"></i>Departments Management</h1>
             <p class="text-muted mb-0">Manage company departments, add new ones, update information, or deactivate them.</p>
         </div>
-        <button type="button" class="btn btn-brand department-add" data-bs-toggle="modal" data-bs-target="#departmentModal" data-department-add>Add Department</button>
-    </div>
+        <button type="button" class="btn btn-brand users-add" data-bs-toggle="modal" data-bs-target="#departmentModal" data-department-add><i class="bi bi-plus-lg" aria-hidden="true"></i> Add Department</button>
+    </header>
 
     @if (TempData["DepartmentSuccess"] is string success)
     {
@@ -40,50 +28,59 @@
         <div class="alert alert-danger" role="alert">@error</div>
     }
 
-    <section class="department-panel p-3 p-md-4">
-        <form method="get" asp-action="Index" class="row g-3 align-items-end department-filters">
-            <div class="col-12 col-md-7">
-                <label for="departmentSearch" class="form-label">Search by name or code</label>
+    <section class="users-summary row g-3 mb-3" aria-label="Department counts">
+        <div class="col-6 col-xl-3"><div class="users-summary-item"><span class="users-summary-icon"><i class="bi bi-diagram-3" aria-hidden="true"></i></span><div><strong>@Model.TotalCount</strong><span>Total Departments</span></div></div></div>
+        <div class="col-6 col-xl-3"><div class="users-summary-item"><span class="users-summary-icon"><i class="bi bi-check-circle" aria-hidden="true"></i></span><div><strong>@Model.ActiveCount</strong><span>Active Departments</span></div></div></div>
+        <div class="col-6 col-xl-3"><div class="users-summary-item"><span class="users-summary-icon"><i class="bi bi-pause-circle" aria-hidden="true"></i></span><div><strong>@Model.InactiveCount</strong><span>Inactive Departments</span></div></div></div>
+        <div class="col-6 col-xl-3"><div class="users-summary-item"><span class="users-summary-icon"><i class="bi bi-people" aria-hidden="true"></i></span><div><strong>@Model.TotalMembers</strong><span>Total Members</span></div></div></div>
+    </section>
+
+    <section class="users-panel p-3" aria-label="Departments">
+        <form method="get" asp-action="Index" class="row g-2 align-items-end users-filters">
+            <div class="col-12 col-md-7 col-xl-6">
+                <label for="departmentSearch" class="form-label">Department search</label>
                 <div class="d-flex gap-2">
-                    <input id="departmentSearch" type="search" name="search" value="@Model.Search" class="form-control" placeholder="Search departments" data-voice-search-input />
+                    <input id="departmentSearch" type="search" name="search" value="@Model.Search" class="form-control" placeholder="Search by name or code" data-voice-search-input />
                     <button type="button" class="btn btn-outline-brand" aria-label="Start voice search" aria-pressed="false" data-voice-search-button><i class="bi bi-mic" aria-hidden="true"></i></button>
                 </div>
                 <div class="form-text" role="status" aria-live="polite" data-voice-search-status></div>
             </div>
-            <div class="col-8 col-md-3">
+            <div class="col-6 col-md-3 col-xl-3">
                 <label for="departmentStatus" class="form-label">Status</label>
                 <select id="departmentStatus" name="status" class="form-select">
-                    <option value="All" selected="@(Model.Status == "All")">All</option>
+                    <option value="All" selected="@(Model.Status == "All")">All Statuses</option>
                     <option value="Active" selected="@(Model.Status == "Active")">Active</option>
                     <option value="Inactive" selected="@(Model.Status == "Inactive")">Inactive</option>
                 </select>
             </div>
-            <div class="col-4 col-md-2"><button class="btn btn-outline-brand w-100" type="submit">Apply</button></div>
+            <div class="col-6 col-md-2 col-xl-3"><button class="btn btn-outline-brand w-100" type="submit">Apply</button></div>
         </form>
 
         @if (Model.Departments.Count == 0)
         {
-            <div class="department-empty text-center"><p class="mb-2">No departments found</p><span>Try a different search or status filter.</span></div>
+            <div class="users-empty text-center"><p class="mb-2">No departments found</p><span>Try a different search or status filter.</span></div>
         }
         else
         {
             <div class="table-responsive">
                 <table class="table align-middle department-table mb-0">
-                    <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Code</th><th scope="col">Members Count</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+                    <colgroup><col style="width: 6%" /><col style="width: 30%" /><col style="width: 13%" /><col style="width: 18%" /><col style="width: 16%" /><col style="width: 17%" /></colgroup>
+                    <thead><tr><th scope="col">#</th><th scope="col">Department Name</th><th scope="col">Code</th><th scope="col">Members Count</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
                     <tbody>
                     @for (var i = 0; i < Model.Departments.Count; i++)
                     {
                         var department = Model.Departments[i];
                         <tr>
-                            <td>@(i + 1)</td>
-                            <td class="fw-semibold">@department.Name</td>
-                            <td>@department.Code</td>
-                            <td>@department.MembersCount</td>
-                            <td><span class="department-status @(department.IsActive ? "is-active" : "is-inactive")">@(department.IsActive ? "Active" : "Inactive")</span></td>
+                            <td class="users-row-number">@(i + 1)</td>
+                            <td class="fw-semibold"><span class="users-avatar department-icon" aria-hidden="true"><i class="bi bi-diagram-3"></i></span>@department.Name</td>
+                            <td><span class="department-code">@department.Code</span></td>
+                            <td><i class="bi bi-people department-members-icon" aria-hidden="true"></i> @department.MembersCount</td>
+                            <td><span class="users-status @(department.IsActive ? "is-active" : "is-inactive")">@(department.IsActive ? "Active" : "Inactive")</span></td>
                             <td>
-                                <div class="d-flex flex-wrap gap-2">
-                                    <button type="button" class="btn btn-sm btn-outline-brand" data-bs-toggle="modal" data-bs-target="#departmentModal"
-                                            data-department-edit data-id="@department.Id" data-name="@department.Name" data-code="@department.Code">Edit</button>
+                                <div class="users-actions" role="group" aria-label="Actions for @department.Name">
+                                    <button type="button" class="btn btn-outline-brand users-icon-action" data-bs-toggle="modal" data-bs-target="#departmentModal"
+                                            data-department-edit data-id="@department.Id" data-name="@department.Name" data-code="@department.Code"
+                                            aria-label="Edit @department.Name" title="Edit department"><i class="bi bi-pencil" aria-hidden="true"></i></button>
                                     <form asp-action="SetActive" method="post" class="m-0" data-admin-confirm
                                           data-confirm-title="@(department.IsActive ? "Deactivate department?" : "Reactivate department?")"
                                           data-confirm-message="@(department.IsActive ? "This department will become inactive." : "This department will become active again.")"
@@ -95,7 +92,9 @@
                                         <input type="hidden" name="expectedIsActive" value="@department.IsActive.ToString().ToLowerInvariant()" />
                                         <input type="hidden" name="search" value="@Model.Search" />
                                         <input type="hidden" name="status" value="@Model.Status" />
-                                        <button type="submit" class="btn btn-sm @(department.IsActive ? "btn-outline-secondary" : "btn-brand")">@(department.IsActive ? "Deactivate" : "Reactivate")</button>
+                                        <button type="submit" class="btn btn-outline-secondary users-icon-action"
+                                                aria-label="@(department.IsActive ? "Deactivate" : "Reactivate") @department.Name"
+                                                title="@(department.IsActive ? "Deactivate" : "Reactivate") department"><i class="bi @(department.IsActive ? "bi-building-dash" : "bi-building-check")" aria-hidden="true"></i></button>
                                     </form>
                                 </div>
                             </td>

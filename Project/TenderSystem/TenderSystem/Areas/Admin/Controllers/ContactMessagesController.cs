@@ -25,13 +25,16 @@ public class ContactMessagesController : Controller
         _audit = audit;
     }
 
-    // Read-only list with search (name, email, subject), All / Unread / Read tabs, newest / oldest order and paging.
+    // GET: read-only list with search (name, email, subject), All / Unread / Read tabs, newest / oldest order and paging.
+    [HttpGet]
     public async Task<IActionResult> Index(string? q, string? filter, string? sort, int page = 1)
     {
+        // Step 1: clean the request values (anything unknown falls back to a safe default).
         var search = CleanSearch(q);
         var tab = CleanFilter(filter);
         var order = CleanSort(sort);
 
+        // Step 2: "all" is the whole inbox, "matching" is the search result. Both are IQueryable (nothing runs yet).
         var all = _db.ContactMessages.AsNoTracking();
         var matching = all;
         if (search != null)
@@ -52,10 +55,16 @@ public class ContactMessagesController : Controller
             UnreadCount = found.Unread,
             ReadCount = found.Read
         };
-        model.ResultCount = tab == "unread" ? model.UnreadCount : tab == "read" ? model.ReadCount : model.AllCount;
+
+        // Step 3: how many messages the selected tab shows, and which page we are on.
+        if (tab == "unread") model.ResultCount = model.UnreadCount;
+        else if (tab == "read") model.ResultCount = model.ReadCount;
+        else model.ResultCount = model.AllCount;
+
         model.PageCount = Math.Max(1, (int)Math.Ceiling(model.ResultCount / (double)ContactMessagesPageViewModel.PageSize));
         model.Page = Math.Clamp(page, 1, model.PageCount);
 
+        // Step 4: apply the tab, sort, and read only the rows of the current page.
         if (tab == "unread") matching = matching.Where(m => !m.IsRead);
         if (tab == "read") matching = matching.Where(m => m.IsRead);
 
@@ -81,7 +90,9 @@ public class ContactMessagesController : Controller
         return View(model);
     }
 
-    // q, filter, sort and page are only used to build the "Back to messages" link, so the Admin returns to the same view.
+    // GET: shows one message. q, filter, sort and page are only used to build the "Back to messages" link,
+    // so the Admin returns to the same view.
+    [HttpGet]
     public async Task<IActionResult> Details(int id, string? q, string? filter, string? sort, int page = 1)
     {
         var message = await _db.ContactMessages.AsNoTracking().FirstOrDefaultAsync(item => item.Id == id);
@@ -94,6 +105,7 @@ public class ContactMessagesController : Controller
         return View(message);
     }
 
+    // POST: marks a message as read (it changes data, so POST with an anti-forgery token).
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> MarkRead(int id, string? q, string? filter, string? sort, int page = 1)
@@ -124,30 +136,46 @@ public class ContactMessagesController : Controller
         });
     }
 
+    // Counts the unread and the read messages of a query with ONE database query (GROUP BY IsRead).
+    // The method returns two numbers together. "(int Unread, int Read)" is a tuple: a small group of values with names,
+    // so the caller can write totals.Unread and totals.Read.
     private static async Task<(int Unread, int Read)> CountByReadAsync(IQueryable<Data.Entities.Contact.ContactMessage> query)
     {
         var groups = await query.GroupBy(m => m.IsRead)
             .Select(g => new { IsRead = g.Key, Count = g.Count() }).ToListAsync();
-        return (groups.Where(g => !g.IsRead).Sum(g => g.Count), groups.Where(g => g.IsRead).Sum(g => g.Count));
+
+        int unread = groups.Where(g => !g.IsRead).Sum(g => g.Count);
+        int read = groups.Where(g => g.IsRead).Sum(g => g.Count);
+        return (unread, read);
     }
 
+    // The search text: trimmed, empty becomes null, and cut to the maximum length.
     private static string? CleanSearch(string? q)
     {
         q = q?.Trim();
         if (string.IsNullOrEmpty(q)) return null;
-        return q.Length > MaxSearchLength ? q[..MaxSearchLength] : q;
+
+        if (q.Length > MaxSearchLength)
+            q = q.Substring(0, MaxSearchLength);
+        return q;
     }
 
+    // The tab must be one of the known tabs. Anything else falls back to "all".
     private static string CleanFilter(string? filter)
     {
         filter = filter?.Trim().ToLowerInvariant();
-        return filter != null && ContactMessagesPageViewModel.Filters.Contains(filter) ? filter : "all";
+        if (filter != null && ContactMessagesPageViewModel.Filters.Contains(filter))
+            return filter;
+        return "all";
     }
 
+    // The sort order must be a known one. Anything else falls back to "newest".
     private static string CleanSort(string? sort)
     {
         sort = sort?.Trim().ToLowerInvariant();
-        return sort != null && ContactMessagesPageViewModel.Sorts.Contains(sort) ? sort : "newest";
+        if (sort != null && ContactMessagesPageViewModel.Sorts.Contains(sort))
+            return sort;
+        return "newest";
     }
 
     private static int CleanPage(int page) => Math.Clamp(page, 1, 100_000);

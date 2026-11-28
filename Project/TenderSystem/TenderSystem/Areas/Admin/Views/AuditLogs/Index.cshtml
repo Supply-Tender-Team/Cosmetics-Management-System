@@ -5,18 +5,26 @@
 
 @section Styles {
     <link rel="stylesheet" href="~/css/admin-chrome.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/users.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/audit-logs.css" asp-append-version="true" />
 }
 
-<header class="admin-page-heading">
+<div class="audit-page users-page">
+<header class="admin-page-heading users-heading">
     <div>
-        <p class="inbox-eyebrow mb-1">MS.WAND · Administration</p>
-        <h1 class="page-title mb-1">Audit Logs</h1>
+        <h1 class="page-title mb-1"><i class="bi bi-clipboard2-pulse users-heading-icon" aria-hidden="true"></i>Audit Logs</h1>
         <p class="text-muted mb-0">Recorded activity across the system. Dates and times are UTC.</p>
     </div>
-    <span class="visually-hidden">Audit activity</span>
 </header>
 
-<form id="auditLogSearchForm" method="get" asp-action="Index" class="card card-body mb-4">
+<section class="users-summary row g-3 mb-3" aria-label="Audit statistics">
+    <div class="col-6 col-xl-3"><div class="users-summary-item"><span class="users-summary-icon"><i class="bi bi-clipboard-data" aria-hidden="true"></i></span><div><strong>@Model.AllRecords</strong><span>Total Records</span></div></div></div>
+    <div class="col-6 col-xl-3"><div class="users-summary-item"><span class="users-summary-icon"><i class="bi bi-calendar-day" aria-hidden="true"></i></span><div><strong>@Model.TodayRecords</strong><span>Today's Records (UTC)</span></div></div></div>
+    <div class="col-6 col-xl-3"><div class="users-summary-item"><span class="users-summary-icon"><i class="bi bi-people" aria-hidden="true"></i></span><div><strong>@Model.UniqueActors</strong><span>Unique Actors</span></div></div></div>
+    <div class="col-6 col-xl-3"><div class="users-summary-item"><span class="users-summary-icon"><i class="bi bi-list-check" aria-hidden="true"></i></span><div><strong>@Model.UniqueActionTypes</strong><span>Unique Action Types</span></div></div></div>
+</section>
+
+<form id="auditLogSearchForm" method="get" asp-action="Index" class="card card-body mb-3 audit-filters">
     <div class="row g-3 align-items-end">
         <div class="col-12 col-md-5">
             <label for="search" class="form-label">Search action, entity, ID, or actor</label>
@@ -50,9 +58,9 @@
 
 else
 {
-    <div class="card">
+    <div class="card audit-panel">
         <div class="card-body">
-            <p class="text-muted">@Model.TotalCount record(s)</p>
+            <p class="audit-record-count">@Model.TotalCount record(s)</p>
             @if (Model.Logs.Count == 0)
             {
                 <p class="mb-0">@(string.IsNullOrWhiteSpace(Model.Search) && string.IsNullOrWhiteSpace(Model.From) && string.IsNullOrWhiteSpace(Model.To) ? "No audit records have been saved yet." : "No records match these filters.")</p>
@@ -60,14 +68,28 @@ else
             else
             {
                 <div class="table-responsive">
-                    <table class="table table-striped align-middle">
+                    <table class="table align-middle audit-table mb-0">
+                        <colgroup><col style="width: 21%" /><col style="width: 19%" /><col style="width: 24%" /><col style="width: 18%" /><col style="width: 18%" /></colgroup>
                         <thead><tr><th scope="col">Actor</th><th scope="col">Action</th><th scope="col">Entity</th><th scope="col">Date and time (UTC)</th><th scope="col">Details</th></tr></thead>
                         <tbody>
                             @foreach (var log in Model.Logs)
                             {
                                 <tr>
-                                    <td>@log.Actor</td>
-                                    <td>@log.Action</td>
+                                    <td><span class="audit-actor"><span class="users-avatar" aria-hidden="true"><i class="bi bi-person"></i></span><span>@log.Actor</span></span></td>
+                                    <td>
+                                        @{
+                                            var isFailure = log.Action.Contains("Fail", StringComparison.OrdinalIgnoreCase)
+                                                || log.Action.Contains("Denied", StringComparison.OrdinalIgnoreCase);
+                                            var actionTone = isFailure ? "is-danger"
+                                                : log.Action == "LoginSucceeded" ? "is-success"
+                                                : log.Action == "AiDocumentRead" ? "is-document" : "is-neutral";
+                                            var actionIcon = isFailure ? "bi-exclamation-circle"
+                                                : log.Action == "LoginSucceeded" ? "bi-check-circle-fill"
+                                                : log.Action == "AiDocumentRead" ? "bi-file-earmark-text"
+                                                : log.Action == "LoggedOut" ? "bi-box-arrow-right" : "bi-activity";
+                                        }
+                                        <span class="audit-action @actionTone"><i class="bi @actionIcon" aria-hidden="true"></i>@log.Action</span>
+                                    </td>
                                     <td>
                                         @if (string.IsNullOrEmpty(log.EntityLabel))
                                         {
@@ -78,7 +100,7 @@ else
                                             <span title="@log.EntityName @log.EntityId">@log.EntityLabel</span>
                                         }
                                     </td>
-                                    <td><time datetime="@log.CreatedAt.ToString("O")">@log.CreatedAt.ToString("yyyy-MM-dd HH:mm")</time></td>
+                                    <td><time datetime="@log.CreatedAt.ToString("O")">@log.CreatedAt.ToString("dd MMM yyyy HH:mm")</time></td>
                                     <td>@(log.HasHiddenDetails ? "Stored details hidden for safety" : "—")</td>
                                 </tr>
                             }
@@ -91,7 +113,7 @@ else
 
     @if (Model.PageCount > 1)
     {
-        <nav aria-label="Audit log pages" class="mt-3">
+        <nav aria-label="Audit log pages" class="audit-pagination mt-3">
             <ul class="pagination">
                 <li class="page-item @(Model.Page == 1 ? "disabled" : "")">
                     <a class="page-link" asp-action="Index" asp-route-search="@Model.Search" asp-route-from="@Model.From" asp-route-to="@Model.To" asp-route-page="@(Model.Page - 1)">Previous</a>
@@ -104,6 +126,8 @@ else
         </nav>
     }
 }
+
+</div>
 
 @section Scripts {
     <script src="~/js/voice-search.js" asp-append-version="true"></script>

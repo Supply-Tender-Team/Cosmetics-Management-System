@@ -1,0 +1,84 @@
+
+.audit-page.users-page .admin-page-heading { margin-bottom: .9rem; }
+.audit-page.users-page .admin-page-heading .page-title { display: flex; align-items: center; gap: .55rem; color: var(--burgundy); }
+.audit-page .audit-filters, .audit-page .audit-panel { border-color: var(--warm-beige); border-radius: .85rem; background: var(--cream-white); box-shadow: 0 4px 13px color-mix(in srgb, var(--burgundy) 5.5%, transparent); }
+.audit-page .audit-filters .form-label { color: var(--deep-brown); font-size: .85rem; font-weight: 700; }
+.audit-page .audit-filters .form-control, .audit-page .audit-filters .btn { min-height: 2.35rem; border-radius: .5rem; }
+.audit-page .audit-table { min-width: 800px; }
+.audit-page .audit-table thead th { padding: .6rem .7rem; border: 0; background: var(--burgundy); color: var(--cream-white); }
+.audit-page .audit-table td { padding: .45rem .7rem; overflow-wrap: anywhere; }
+.audit-page .audit-table tbody tr:nth-child(odd) td { background: var(--cream-white); }
+.audit-page .audit-table tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--burgundy) 2.5%, var(--cream-white)); }
+.audit-page .audit-table tbody tr:hover td { background: var(--nude-pink); }
+.audit-page .audit-table .users-avatar { border-radius: .45rem; }
+.audit-action { display: inline-block; padding: .2rem .55rem; border-radius: 999px; font-weight: 700; white-space: nowrap; }
+.audit-action.is-neutral { background: var(--nude-pink); color: var(--burgundy); }
+.audit-action.is-success { background: var(--bs-success-bg-subtle); color: var(--bs-success-text-emphasis); }
+.audit-action.is-danger { background: var(--bs-danger-bg-subtle); color: var(--bs-danger-text-emphasis); }
+.audit-page .pagination .page-link { color: var(--burgundy); border-color: var(--warm-beige); }
+.audit-page .pagination .active .page-link { background: var(--burgundy); border-color: var(--burgundy); color: var(--cream-white); }
+
+
+/* Audit page layout follows the Employees Management surface without its sticky table actions. */
+.audit-page.users-page .admin-page-heading.users-heading {
+    min-height: 7.25rem;
+    padding: 1.15rem 1.35rem !important;
+    border-radius: 1.1rem;
+}
+.audit-page .audit-filters { padding: 1rem; }
+.audit-page .audit-panel { width: 100%; }
+.audit-page .audit-panel .table-responsive { width: 100%; overflow-x: auto; }
+.audit-page.users-page .audit-table {
+    width: 100%;
+    min-width: 100%;
+    table-layout: fixed;
+}
+.audit-page.users-page .audit-table th,
+.audit-page.users-page .audit-table td {
+    padding: .6rem .7rem;
+    vertical-align: middle;
+}
+.audit-page.users-page .audit-table td:nth-child(2),
+.audit-page.users-page .audit-table td:nth-child(3) {
+    min-width: 0;
+    max-width: none;
+    white-space: normal;
+}
+.audit-page.users-page .audit-table th:last-child,
+.audit-page.users-page .audit-table td:last-child {
+    position: static;
+    width: auto;
+    min-width: 0;
+    box-shadow: none;
+    white-space: normal;
+}
+.audit-page .audit-actor { display: inline-flex; align-items: center; gap: .35rem; min-width: 0; }
+.audit-page .audit-actor .users-avatar { flex: none; margin-right: 0; }
+.audit-page .audit-actor > span:last-child { overflow-wrap: anywhere; }
+.audit-page .audit-record-count { margin-bottom: .85rem; color: var(--mocha-brown); font-weight: 600; }
+.audit-page .audit-action { display: inline-flex; align-items: center; gap: .35rem; max-width: 100%; font-size: .82rem; }
+.audit-page .audit-action.is-document { background: color-mix(in srgb, var(--bs-purple) 15%, var(--cream-white)); color: color-mix(in srgb, var(--bs-purple) 55%, var(--deep-brown)); }
+.audit-page .audit-pagination .pagination { justify-content: flex-end; gap: .35rem; margin-bottom: 0; }
+.audit-page .audit-pagination .page-link { border-radius: .45rem; }
+.audit-page .audit-pagination .page-item.disabled .page-link { background: var(--cream-white); color: var(--mocha-brown); }
+@media (max-width: 575px) {
+    .audit-page.users-page .admin-page-heading.users-heading { min-height: 0; padding: 1rem !important; }
+    .audit-page .audit-pagination .pagination { justify-content: center; }
+}
+
+
+/* The Audit table owns its width and column layout. */
+.audit-page .audit-table { width: 100%; min-width: 100%; table-layout: fixed; }
+.audit-page #auditLogSearchForm ~ .audit-panel .audit-table thead th {
+    background: var(--burgundy);
+    color: var(--cream-white);
+    font-weight: 600;
+}
+.audit-page #auditLogSearchForm ~ .audit-panel .audit-table thead th:first-child { border-radius: .5rem 0 0 0; }
+.audit-page #auditLogSearchForm ~ .audit-panel .audit-table thead th:last-child { border-radius: 0 .5rem 0 0; }
+.audit-page .audit-table th,
+.audit-page .audit-table td { padding: .6rem .7rem; vertical-align: middle; }
+.audit-page .audit-table th:last-child,
+.audit-page .audit-table td:last-child { position: static; box-shadow: none; }
+.audit-page .audit-table .users-avatar { display: inline-grid; place-items: center; width: 1.8rem; height: 1.8rem; background: var(--nude-pink); color: var(--burgundy); vertical-align: middle; }
+@media (max-width: 1100px) { .audit-page.users-page .audit-table { min-width: 940px; } }

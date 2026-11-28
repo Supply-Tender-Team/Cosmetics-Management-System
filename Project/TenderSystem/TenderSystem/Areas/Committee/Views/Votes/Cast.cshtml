@@ -284,7 +284,11 @@
                     <ul class="cv-member-list" aria-label="Committee member voting status">
                         @foreach (var member in status.MemberProgress)
                         {
-                            var choiceClass = member.Vote == Statuses.VoteType.Approve ? "is-approve" : member.Vote == Statuses.VoteType.Reject ? "is-reject" : member.Vote == Statuses.VoteType.Retender ? "is-retender" : "";
+                            // The CSS class that colours the member's row according to the recorded vote.
+                            string choiceClass = "";
+                            if (member.Vote == Statuses.VoteType.Approve) choiceClass = "is-approve";
+                            else if (member.Vote == Statuses.VoteType.Reject) choiceClass = "is-reject";
+                            else if (member.Vote == Statuses.VoteType.Retender) choiceClass = "is-retender";
                             <li class="cv-member @choiceClass">
                                 <span class="cv-member-name fw-semibold">@member.DisplayName @if (member.IsCurrentUser) { <small class="text-muted fw-normal">(You)</small> }</span>
                                 <span class="cv-member-state @(member.HasVoted ? "is-voted" : "")">@if (member.HasVoted) { <i class="bi bi-check-circle-fill" aria-hidden="true"></i> } @(member.HasVoted ? "Vote recorded" : "Awaiting Vote")</span>
@@ -315,8 +319,13 @@
                 }
                 @if (status.IsFinalized)
                 {
+                    // The words shown for the final outcome.
+                    string finalDecisionText = "Rejected";
+                    if (status.Outcome == Statuses.ApprovalDecision.Approved) finalDecisionText = "Awarded";
+                    else if (status.Outcome == Statuses.ApprovalDecision.RetenderRequired) finalDecisionText = "Retender Required";
+
                     <p class="cv-final-line">
-                        Final decision: <strong>@(status.Outcome == Statuses.ApprovalDecision.Approved ? "Awarded" : status.Outcome == Statuses.ApprovalDecision.RetenderRequired ? "Retender Required" : "Rejected")</strong>.
+                        Final decision: <strong>@finalDecisionText</strong>.
                     </p>
                     <a class="btn btn-brand" asp-area="Committee" asp-controller="Votes" asp-action="Result" asp-route-id="@status.TenderId"><i class="bi bi-journal-check me-2" aria-hidden="true"></i>View decision report</a>
                 }

@@ -12,9 +12,28 @@
     var backPage = ViewData["BackPage"] as int? ?? 1;
     var backPageRoute = backPage <= 1 ? null : backPage.ToString();
 
-    var parts = Model.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-    var initials = parts.Length == 0 ? "?" : (parts.Length == 1 ? parts[0][..1] : $"{parts[0][0]}{parts[^1][0]}").ToUpperInvariant();
-    var tone = Model.Email.ToLowerInvariant().Sum(c => c) % 4;
+    // Two letters for the avatar circle: the first letter of the first word and of the last word ("Layla Hassan" -> "LH").
+    var nameParts = Model.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+    string initials = "?";
+    if (nameParts.Length == 1)
+    {
+        initials = nameParts[0].Substring(0, 1).ToUpperInvariant();
+    }
+    else if (nameParts.Length > 1)
+    {
+        string firstLetter = nameParts[0].Substring(0, 1);
+        string lastLetter = nameParts[nameParts.Length - 1].Substring(0, 1);
+        initials = (firstLetter + lastLetter).ToUpperInvariant();
+    }
+
+    // The avatar colour (0 to 3): add up the character codes of the email and keep the remainder of 4.
+    // The same sender always gets the same colour.
+    int letterSum = 0;
+    foreach (char letter in Model.Email.ToLowerInvariant())
+    {
+        letterSum += letter;
+    }
+    int tone = letterSum % 4;
     var received = Model.CreatedAt.ToString("dddd, d MMMM yyyy 'at' HH:mm", CultureInfo.InvariantCulture) + " UTC";
 }
 
