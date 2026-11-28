@@ -350,4 +350,75 @@ public class ShowcaseSeedTests
         Assert.Equal(cast.SupplierEmails[0], petra.User.Email);
         Assert.Equal(cast.SupplierEmails.Length + 4, await db.SupplierProfiles.CountAsync());   // the team's suppliers + 3 made-up approved + 1 pending
     }
+
+    // ───────────────────────── the old demo accounts ─────────────────────────
+
+    private static async Task<AccountTestKit> KitWithOldAccountsAsync()
+    {
+        var kit = await NewKitAsync();
+        await kit.AddUserAsync("lab.technical@demo.local", Roles.EvaluationCommittee);
+        await kit.AddUserAsync("lab.officer@demo.local", Roles.SourcingOfficer);
+        await kit.AddUserAsync("lab.top1@demo.local", Roles.TopCommittee);
+        await kit.AddUserAsync("lab.supplier1@demo.local", Roles.Supplier, supplierStatus: Statuses.SupplierStatus.Approved);
+        var technical = await kit.Users.FindByEmailAsync("lab.technical@demo.local");
+        kit.Db.StandingCommitteeMembers.Add(new StandingCommitteeMember { PositionCode = Statuses.CommitteeRole.Technical, UserId = technical!.Id });   // the Admin page still names an old account
+        await kit.Db.SaveChangesAsync();
+        return kit;
+    }
+
+    [Fact]
+    public async Task Old_demo_accounts_get_real_names_and_the_old_committees_are_switched_off()
+    {
+        using var kit = await KitWithOldAccountsAsync();
+        var cast = DemoDataSeeder.ParseShowcaseCast(PeopleFile);
+        Assert.True(await DemoDataSeeder.BuildShowcaseAsync(kit.Db, kit.Users, AccountTestKit.Password, DateTime.UtcNow, cast));
+        Assert.True(await DemoDataSeeder.TidyDemoAccountsAsync(kit.Db, kit.Users, cast, retireOldCommittees: true) > 0);
+
+        var officer = await kit.Users.FindByEmailAsync("lab.officer@demo.local");
+        Assert.Equal("Reem Tamimi", officer!.FullName);                    // a real name; the role and the e-mail stay
+        Assert.True(officer.IsActive);
+        Assert.True(await kit.Users.IsInRoleAsync(officer, Roles.SourcingOfficer));
+        Assert.True(await kit.Users.CheckPasswordAsync(officer, AccountTestKit.Password));
+
+        Assert.False((await kit.Users.FindByEmailAsync("lab.technical@demo.local"))!.IsActive);    // old committee accounts are off, never deleted
+        Assert.False((await kit.Users.FindByEmailAsync("lab.top1@demo.local"))!.IsActive);
+        Assert.True((await kit.Users.FindByEmailAsync("ev1@team.example"))!.IsActive);             // the people of the story stay on
+
+        var supplier = await kit.Db.SupplierProfiles.Include(p => p.User).SingleAsync(p => p.User.Email == "lab.supplier1@demo.local");
+        Assert.Equal("Jerash Closures Factory", supplier.CompanyName);
+        Assert.Equal("Tamer Khasawneh", supplier.ContactPerson);
+
+        // the fixed position that named the old account now names the person of the story, so a tender can still be published
+        var technicalSeat = await kit.Db.StandingCommitteeMembers.Include(s => s.User).SingleAsync(s => s.PositionCode == Statuses.CommitteeRole.Technical);
+        Assert.Equal("ev3@team.example", technicalSeat.User.Email);
+        Assert.All(await CommitteeDirectory.FixedReviewersAsync(kit.Db), person => Assert.NotNull(person));
+    }
+
+    [Fact]
+    public async Task While_the_old_seed_is_on_the_old_committees_only_get_new_names()
+    {
+        using var kit = await KitWithOldAccountsAsync();
+        var cast = DemoDataSeeder.ParseShowcaseCast(PeopleFile);
+        await DemoDataSeeder.BuildShowcaseAsync(kit.Db, kit.Users, AccountTestKit.Password, DateTime.UtcNow, cast);
+        await DemoDataSeeder.TidyDemoAccountsAsync(kit.Db, kit.Users, cast, retireOldCommittees: false);
+
+        var technical = await kit.Users.FindByEmailAsync("lab.technical@demo.local");
+        Assert.True(technical!.IsActive);                                    // the old LAB seed stops the application when its account is inactive
+        Assert.Equal("Yazan Abu-Odeh", technical.FullName);
+    }
+
+    [Fact]
+    public async Task Tidying_twice_changes_nothing_the_second_time_and_never_touches_other_accounts()
+    {
+        using var kit = await KitWithOldAccountsAsync();
+        var real = await kit.AddUserAsync("someone.real@gmail.example", Roles.EvaluationCommittee);
+        var cast = DemoDataSeeder.ParseShowcaseCast(PeopleFile);
+        await DemoDataSeeder.BuildShowcaseAsync(kit.Db, kit.Users, AccountTestKit.Password, DateTime.UtcNow, cast);
+        Assert.True(await DemoDataSeeder.TidyDemoAccountsAsync(kit.Db, kit.Users, cast, retireOldCommittees: true) > 0);
+        Assert.Equal(0, await DemoDataSeeder.TidyDemoAccountsAsync(kit.Db, kit.Users, cast, retireOldCommittees: true));
+
+        var untouched = await kit.Users.FindByIdAsync(real.Id);
+        Assert.True(untouched!.IsActive);                                    // only the old demo e-mails are ever switched off
+        Assert.Equal("Test EvaluationCommittee", untouched.FullName);
+    }
 }

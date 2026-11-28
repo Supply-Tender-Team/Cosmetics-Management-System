@@ -127,7 +127,12 @@ public static partial class DemoDataSeeder
 
             await using var transaction = await db.Database.BeginTransactionAsync();   // all or nothing
             var created = await BuildShowcaseAsync(db, users, password, DateTime.UtcNow, cast);
+            // The old LAB seed stops the application when one of its accounts is inactive, so the old committees are only switched off when it is off.
+            var oldSeedIsOn = Env.GetBool("SEED_DEMO_DATA", false);
+            var tidied = await TidyDemoAccountsAsync(db, users, cast, retireOldCommittees: !oldSeedIsOn);
             await transaction.CommitAsync();
+            if (tidied > 0) log.LogInformation("Old demo accounts tidied: {Count} change(s).", tidied);
+            if (oldSeedIsOn) log.LogInformation("The old Evaluation Committee and Top Committee demo accounts stay active while SEED_DEMO_DATA=true (the old LAB seed needs them). Set SEED_DEMO_DATA=false to switch them off.");
             if (created) log.LogInformation("Showcase data created ({Source}). See Data/Seed/SHOWCASE-STORY.md for who does what.", File.Exists(peopleFile) ? "people from App_Data/showcase-accounts.csv" : "the default team");
         }
         catch (Exception ex)

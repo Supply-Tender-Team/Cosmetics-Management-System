@@ -80,6 +80,21 @@ The first three companies are the logins of the team's three supplier e-mails (t
 
 Tender and request numbers are made like the real screens make them (`TND-2026-0012`, `PR-2026-0007`), so look the tender up by its title.
 
+## The old demo accounts (DEMO, LAB, test accounts)
+
+Every start with `SEED_SHOWCASE=true` also tidies the accounts of the older seeders (`DemoDataSeeder.ShowcaseTidy.cs`). It never deletes anything and never
+changes an e-mail, a password, a role or a department:
+
+- they get **real names and job titles** (for example `lab.officer@demo.local` is now Reem Tamimi, Sourcing Officer) and the old supplier accounts get real
+  company and contact names (instead of "LAB Packaging 1");
+- the old **Evaluation Committee and Top Committee** demo accounts are **switched off**, so the only active committee accounts are the people of the story.
+  This part runs **only when `SEED_DEMO_DATA=false`**, because the old LAB seed stops the application when one of its accounts is inactive;
+- a fixed committee position of the Admin page that still names an old demo account is given to the person of the story.
+
+For a user list with **only** the people of the story, do this once on a machine: set `SEED_DEMO_DATA=false` (and `SEED_TEST_USERS=false` if you also do not want the
+`@lumiere.local` accounts back), run `clear-data-keep-admin.sql`, and start with `SEED_SHOWCASE=true`. A database that keeps the old data still works: the old
+accounts are only renamed (and switched off when `SEED_DEMO_DATA=false`). The old LAB and DEMO tenders keep their titles.
+
 ## Good to know
 
 - Dates are relative to the moment the story is created (for example the draft's deadline is 21 days later, the "offers to check" deadline passed 6 hours ago).
