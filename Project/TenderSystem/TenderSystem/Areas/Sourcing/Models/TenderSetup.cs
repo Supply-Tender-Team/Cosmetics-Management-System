@@ -17,7 +17,8 @@ public class TenderSetup
         CommitteePositions.All.Select(position => (position.Title, position.Code)).ToArray();
 
     public int RequestId { get; set; }
-    public bool RequiresTopCommittee { get; set; }
+    [BindNever]
+    public bool RequiresTopCommittee { get; set; } = true;
     [Required, StringLength(200)]
     public string Title { get; set; } = "";
     [Required]

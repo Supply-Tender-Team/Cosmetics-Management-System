@@ -102,7 +102,7 @@ public class TendersController(ApplicationDbContext db, UserManager<ApplicationU
             Status = Statuses.TenderStatus.Draft,
             SubmissionDeadline = DateOnly.FromDateTime(deadline!.Value).ToDateTime(TimeOnly.MaxValue),
             EstimatedValue = source.EstimatedValue,
-            RequiresTopCommittee = source.RequiresTopCommittee,
+            RequiresTopCommittee = true,
             CreatedByUserId = officer,
             EvaluationCriteria = source.EvaluationCriteria.Select(c => new EvaluationCriterion
             {
@@ -127,7 +127,7 @@ public class TendersController(ApplicationDbContext db, UserManager<ApplicationU
 
     public async Task<IActionResult> Create(int? requestId)
     {
-        var model = new TenderSetup { RequestId = requestId ?? 0, RequiresTopCommittee = true };
+        var model = new TenderSetup { RequestId = requestId ?? 0 };
         await LoadOptions(model);
         var request = await db.PurchaseRequisitions.AsNoTracking().Include(r => r.PurchaseRequisitionItems)
             .FirstOrDefaultAsync(r => r.Id == requestId && r.Status == "Approved");
@@ -209,7 +209,7 @@ public class TendersController(ApplicationDbContext db, UserManager<ApplicationU
             Terms = model.Terms.Trim(),
             SubmissionDeadline = model.Deadline!.Value.Date.AddDays(1).AddTicks(-1),
             EstimatedValue = budget ?? 0,
-            RequiresTopCommittee = model.RequiresTopCommittee,
+            RequiresTopCommittee = true,
             CreatedByUserId = officer,
             EvaluationCriteria = model.Questions.Select(q => new EvaluationCriterion
             {
@@ -292,7 +292,6 @@ public class TendersController(ApplicationDbContext db, UserManager<ApplicationU
         if (tender is null) return NotFound();
 
         ViewData["CanReTender"] = await EligibleForReTender().AnyAsync(t => t.Id == id);
-        ViewData["CanChangeTopCommittee"] = await TendersWithEditableApprovalRoute().AnyAsync(t => t.Id == id);
 
         var technicalCriteria = tender.EvaluationCriteria.Where(c => c.Type == Statuses.CriterionType.Technical).ToArray();
         var financialCriteria = tender.EvaluationCriteria.Where(c => c.Type == Statuses.CriterionType.Financial).ToArray();
@@ -404,7 +403,8 @@ public class TendersController(ApplicationDbContext db, UserManager<ApplicationU
 
         var changed = await db.Tenders.Where(t => t.Id == id && t.Status == "Draft")
             .ExecuteUpdateAsync(set => set.SetProperty(t => t.Status, "Published")
-                .SetProperty(t => t.PublishDate, DateTime.UtcNow));
+                .SetProperty(t => t.PublishDate, DateTime.UtcNow)
+                .SetProperty(t => t.RequiresTopCommittee, true));
         if (changed == 0) return RedirectToAction(nameof(Details), new { id });
         AssignFixedReviewers(tender, fixedReviewers);
         foreach (var supplier in tender.TenderSuppliers.Where(s => !selected.Contains(s.SupplierProfileId)).ToList())
@@ -417,31 +417,6 @@ public class TendersController(ApplicationDbContext db, UserManager<ApplicationU
         await NotifyCommittee(id);
         await transaction.CommitAsync();
         TempData["InvitationSuccess"] = "Tender published, supplier invitations sent and committee brief shared.";
-        return RedirectToAction(nameof(Details), new { id });
-    }
-
-    private IQueryable<Tender> TendersWithEditableApprovalRoute()
-    {
-        // A returned report can put the tender back under evaluation after a manager decision.
-        var allowed = new[] { Statuses.TenderStatus.Draft, Statuses.TenderStatus.Published, Statuses.TenderStatus.Open,
-            Statuses.TenderStatus.Closed, Statuses.TenderStatus.UnderEvaluation };
-        return db.Tenders.Where(tender => allowed.Contains(tender.Status) && !tender.TenderApprovals.Any());
-    }
-
-    [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> SetTopCommittee(int id, bool required)
-    {
-        var changed = await TendersWithEditableApprovalRoute().Where(tender => tender.Id == id)
-            .ExecuteUpdateAsync(set => set.SetProperty(t => t.RequiresTopCommittee, required));
-        if (changed == 0)
-            TempData["TenderError"] = "The final approval route can only be changed before the report goes to the Manager.";
-        else
-        {
-            await audit.LogAsync(required ? "TopCommitteeRequired" : "TopCommitteeNotRequired", "Tender", id.ToString());
-            TempData["InvitationSuccess"] = required
-                ? "After the Manager approves, this tender goes to the Top Committee."
-                : "The Manager's approval will award this tender directly.";
-        }
         return RedirectToAction(nameof(Details), new { id });
     }
 
