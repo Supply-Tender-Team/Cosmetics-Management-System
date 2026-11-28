@@ -37,7 +37,7 @@
 @section Styles {
     <link rel="stylesheet" href="~/css/admin-chrome.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/admin-dashboard.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/css/analytics-admin.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/dashboard-admin.css" asp-append-version="true" />
 }
 
 <div class="ad ad-admin">
@@ -155,7 +155,7 @@
                 }
 
                 <div class="an-plot" id="anTrend"></div>
-                @* The same numbers as a table: shown when JavaScript is off, read by screen readers otherwise (analytics-admin.js hides it visually). *@
+                @* The same numbers as a table: shown when JavaScript is off, read by screen readers otherwise (dashboard-admin.js hides it visually). *@
                 <table class="an-table" id="anTrendTable">
                     <caption>@chartData.caption</caption>
                     <thead><tr><th scope="col">Month</th><th scope="col">@activityName</th></tr></thead>
@@ -323,5 +323,5 @@
 
 @section Scripts {
     <script src="~/js/admin-dashboard.js" asp-append-version="true"></script>
-    <script src="~/js/analytics-admin.js" asp-append-version="true"></script>
+    <script src="~/js/dashboard-admin.js" asp-append-version="true"></script>
 }

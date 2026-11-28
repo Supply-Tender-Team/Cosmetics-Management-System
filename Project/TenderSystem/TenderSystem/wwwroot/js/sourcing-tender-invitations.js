@@ -1,25 +1,24 @@
-const category = document.getElementById('invitationCategory');
-const invitationForm = document.getElementById('tenderInvitationForm');
-const emptySuppliers = document.getElementById('tenderSupplierEmpty');
-if (category && (invitationForm || emptySuppliers)) {
-    const confirmedCategory = category.value;
-    category.addEventListener('change', () => {
-        if (invitationForm) invitationForm.hidden = category.value !== confirmedCategory;
-        if (emptySuppliers) emptySuppliers.hidden = category.value !== confirmedCategory;
+document.querySelector('[data-sourcing-feedback]')?.showModal();
+
+document.querySelectorAll('[data-tender-dialog]').forEach(button => {
+    button.addEventListener('click', () => {
+        document.getElementById(button.dataset.tenderDialog).showModal();
     });
-}
+});
+
+document.querySelectorAll('[data-tender-dialog-close]').forEach(button => {
+    button.addEventListener('click', () => button.closest('dialog').close());
+});
+
+const invitationForm = document.getElementById('tenderInvitationForm');
 if (invitationForm) {
     const suppliers = [...invitationForm.querySelectorAll('input[name="supplierIds"]')];
     const picker = document.getElementById('tenderSupplierPicker');
     const selectAll = document.getElementById('tenderSelectAll');
     const countLabel = document.getElementById('tenderSupplierCount');
     const reviewButton = document.getElementById('tenderReviewButton');
-    const review = document.getElementById('tenderInvitationReview');
-    const reviewTitle = document.getElementById('tenderReviewTitle');
     const reviewList = document.getElementById('tenderSelectedSuppliers');
-    const send = document.getElementById('tenderInviteButton');
     const dialog = document.getElementById('confirmTenderInvitations');
-    const modal = bootstrap.Modal.getOrCreateInstance(dialog);
     const selected = () => suppliers.filter(supplier => supplier.checked);
 
     function updateSelection() {
@@ -28,14 +27,14 @@ if (invitationForm) {
         selectAll.checked = count === suppliers.length;
         selectAll.indeterminate = count > 0 && !selectAll.checked;
         reviewButton.disabled = count === 0;
-        review.hidden = true;
     }
 
-    selectAll.addEventListener('change', () => {
-        suppliers.forEach(supplier => { supplier.checked = selectAll.checked; });
+    invitationForm.addEventListener('change', event => {
+        if (event.target === selectAll) {
+            suppliers.forEach(supplier => { supplier.checked = selectAll.checked; });
+        }
+        updateSelection();
     });
-    invitationForm.addEventListener('change', updateSelection);
-    updateSelection();
 
     reviewButton.addEventListener('click', () => {
         reviewList.replaceChildren(...selected().map(supplier => {
@@ -44,24 +43,20 @@ if (invitationForm) {
             return item;
         }));
         bootstrap.Dropdown.getInstance(picker)?.hide();
-        review.hidden = false;
-        reviewTitle.focus();
+        dialog.showModal();
     });
-    send.addEventListener('click', () => {
-        const count = selected().length;
-        dialog.querySelector('[data-invitation-count]').textContent = count + (count === 1 ? ' supplier' : ' suppliers');
-        modal.show(send);
-    });
-    dialog.addEventListener('hidden.bs.modal', () => send.focus());
+
     invitationForm.addEventListener('submit', event => {
-        if (event.submitter?.id !== 'confirmInvitationSend' || review.hidden || !selected().length) {
+        if (!dialog.open || !selected().length) {
             event.preventDefault();
             return;
         }
         event.submitter.disabled = true;
         event.submitter.textContent = 'Sending…';
     });
+    updateSelection();
 }
+
 const historyToggle = document.getElementById('invitationHistoryToggle');
 historyToggle?.addEventListener('click', () => {
     const table = document.getElementById('invitationHistoryTable');

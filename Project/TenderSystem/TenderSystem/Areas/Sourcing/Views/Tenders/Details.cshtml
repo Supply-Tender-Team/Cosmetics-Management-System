@@ -3,57 +3,46 @@
 @{
     var technicalWeight = Model.EvaluationCriteria.Where(criterion => criterion.Type == "Technical").Sum(criterion => criterion.WeightPercent);
     var criteriaTab = Context.Request.Query["tab"] == "criteria";
+    var invitationsTab = Context.Request.Query["tab"] == "invitations";
+    var overviewTab = !criteriaTab && !invitationsTab;
+    var canInvite = (Model.Status is "Published" or "Open") && Model.SubmissionDeadline > DateTime.UtcNow;
     ViewData["Title"] = "Tender details";
     var scores = ((IEnumerable<TenderOfferScore>)ViewData["Scores"]!).OrderByDescending(s => s.Total).ToArray();
     var showRanks = ViewData["CanRankOffers"] is true && scores.All(s => s.Total.HasValue);
 }
 @section Styles {
+    <link rel="stylesheet" href="~/css/sourcing-studio-headers.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/sourcing-modals.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/requester.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/sourcing-tender-details.css" asp-append-version="true" />
 }
 @section Scripts {
+    <script src="~/js/sourcing-tender-invitations.js" asp-append-version="true" defer></script>
     @if (Model.Status == "Draft")
     {
         <script src="~/js/sourcing-draft-publish.js" asp-append-version="true" defer></script>
     }
 }
-<div class="requester-dashboard requester-list-page">
+<div class="requester-dashboard requester-list-page sourcing-studio-list">
     <a class="requester-text-link" asp-action="Index">← Tenders</a>
-    <section class="requester-list-heading mt-3">
+    <section class="requester-list-heading sourcing-studio-header mt-3">
         <div><span class="requester-eyebrow">@Model.Status</span><h1 class="page-title">@Model.Title</h1><p class="mb-0">@Model.Requisition.RequestNumber · Due @Model.SubmissionDeadline.ToString("dd MMM yyyy")</p></div>
-        <img class="requester-title-art requester-list-art" src="~/images/requester-cosmetics-crop.png" asp-append-version="true" alt="" />
+        <img class="sourcing-studio-header__photo" src="~/images/sourcing-studio-tenders.jpg" asp-append-version="true" alt="" />
         @if (ViewData["CanReTender"] is true)
         {
             <a class="btn btn-brand" asp-action="ReTender" asp-route-id="@Model.Id"><i class="bi bi-arrow-repeat me-2" aria-hidden="true"></i>Re-Tender</a>
         }
     </section>
-    @{
-        var tenderError = TempData["TenderError"] as string;
-        var invitationError = TempData["InvitationError"] as string;
-        var success = TempData["InvitationSuccess"] as string;
-        if ((tenderError ?? invitationError) is string error)
-        {
-            TempData["ToastTitle"] = "Tender action blocked";
-            TempData["ToastMessage"] = error;
-            TempData["ToastType"] = "warning";
-        }
-        else if (success is not null)
-        {
-            TempData["ToastTitle"] = "Tender updated";
-            TempData["ToastMessage"] = success;
-            TempData["ToastType"] = "success";
-        }
-    }
-    <partial name="_Toast" />
+    <partial name="_SourcingFeedback" />
     <nav class="nav nav-tabs tender-detail-tabs mt-4 mb-3" role="tablist" aria-label="Tender details">
-        <button class="nav-link @(!criteriaTab ? "active" : "")" id="scope-tab" data-bs-toggle="tab" data-bs-target="#tender-scope" type="button" role="tab" aria-controls="tender-scope" aria-selected="@((!criteriaTab).ToString().ToLowerInvariant())">Overview</button>
+        <button class="nav-link @(overviewTab ? "active" : "")" id="scope-tab" data-bs-toggle="tab" data-bs-target="#tender-scope" type="button" role="tab" aria-controls="tender-scope" aria-selected="@(overviewTab.ToString().ToLowerInvariant())">Overview</button>
+        <button class="nav-link @(invitationsTab ? "active" : "")" id="invitations-tab" data-bs-toggle="tab" data-bs-target="#tender-invitations" type="button" role="tab" aria-controls="tender-invitations" aria-selected="@(invitationsTab.ToString().ToLowerInvariant())">Invitations</button>
         <button class="nav-link @(criteriaTab ? "active" : "")" id="criteria-tab" data-bs-toggle="tab" data-bs-target="#tender-criteria" type="button" role="tab" aria-controls="tender-criteria" aria-selected="@(criteriaTab.ToString().ToLowerInvariant())">Evaluation criteria</button>
         <button class="nav-link" id="scores-tab" data-bs-toggle="tab" data-bs-target="#tender-scores" type="button" role="tab" aria-controls="tender-scores" aria-selected="false">Offer ranking</button>
     </nav>
 
     <div class="tab-content">
-        <section class="tab-pane @(!criteriaTab ? "show active" : "") requester-panel requester-list-panel" id="tender-scope" role="tabpanel" aria-labelledby="scope-tab" tabindex="0">
+        <section class="tab-pane @(overviewTab ? "show active" : "") requester-panel requester-list-panel" id="tender-scope" role="tabpanel" aria-labelledby="scope-tab" tabindex="0">
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
                 <div>
                     <strong>@Model.Status</strong>
@@ -63,7 +52,7 @@
                 </div>
                 @if (Model.Status == "Draft")
                 {
-                    <button class="btn btn-brand" type="button" data-bs-toggle="modal" data-bs-target="#publishDraft">Publish tender</button>
+                    <button class="btn btn-brand" type="button" data-tender-dialog="publishDraft" aria-haspopup="dialog">Publish tender</button>
                 }
             </div>
             <dl class="row">
@@ -76,6 +65,14 @@
                 <span class="text-break">@Model.TenderNumber</span>
             </details>
             <p class="text-muted">Final approval: @(Model.RequiresTopCommittee ? "Manager, then Top Committee" : "Manager")</p>
+            @if (ViewData["CanChangeTopCommittee"] is true)
+            {
+                <form asp-action="SetTopCommittee" asp-route-id="@Model.Id" method="post" class="mb-3">
+                    <button type="submit" name="required" value="@(!Model.RequiresTopCommittee ? "true" : "false")" class="btn btn-outline-secondary">
+                        @(Model.RequiresTopCommittee ? "Use Manager approval only" : "Require Top Committee approval")
+                    </button>
+                </form>
+            }
             <div class="row g-4">
                 <div class="col-md-6">
                     <h2 class="h5">Scope</h2>
@@ -90,15 +87,23 @@
                 <h2 class="h5">Suppliers</h2>
                 @if (Model.TenderSuppliers.Count == 0)
                 {
-                    <p>Choose suppliers when you publish this draft.</p>
+                    <p>@(Model.Status == "Draft" ? "Choose suppliers when you publish this draft." : "No suppliers have been added.")</p>
                 }
                 else
                 {
                     <ul>@foreach (var supplier in Model.TenderSuppliers.OrderBy(s => s.SupplierProfile.CompanyName))
                     { <li>@supplier.SupplierProfile.CompanyName</li> }</ul>
                 }
+                @if (canInvite)
+                {
+                    <a class="btn btn-outline-secondary" asp-action="Details" asp-route-id="@Model.Id" asp-route-tab="invitations">Invite more suppliers</a>
+                }
             </div>
         </section>
+
+    <section class="tab-pane @(invitationsTab ? "show active" : "") requester-panel requester-list-panel" id="tender-invitations" role="tabpanel" aria-labelledby="invitations-tab" tabindex="0">
+        <partial name="_Invitations" model="Model" />
+    </section>
 
     <section class="tab-pane @(criteriaTab ? "show active" : "") requester-panel requester-list-panel" id="tender-criteria" role="tabpanel" aria-labelledby="criteria-tab" tabindex="0">
         @if (Model.PublishDate is not null)

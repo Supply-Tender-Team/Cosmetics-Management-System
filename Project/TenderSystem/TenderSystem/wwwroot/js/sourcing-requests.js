@@ -1,3 +1,5 @@
+document.querySelector('[data-sourcing-feedback]')?.showModal();
+
 const tableToggle = document.getElementById('requestTableToggle');
 tableToggle?.addEventListener('click', () => {
     const table = document.getElementById('requestTable');
