@@ -490,14 +490,14 @@ public partial class EvaluationController : Controller
             new("Financial evaluation", "Financial Representative", GetStageStatus(completedFinancialBids, eligibleCount), completedFinancialBids, eligibleCount,
                 financialRecords.Count == 0 ? null : financialRecords.Max(record => (DateTime?)record.EvaluatedAt),
                 $"Financial scores saved: {eligibleFinancialRecordCount} of {eligibleCount * requiredCommitteeMemberCount} member confirmations. Final Ready: {readyConfirmationsCompleted} of {readyConfirmationsRequired}."),
+            new("Overall eligible-bid evaluation", "Technical and Financial Representatives", GetStageStatus(completedOverall, eligibleCount), completedOverall, eligibleCount,
+                new[] { technicalRecords.Count == 0 ? (DateTime?)null : technicalRecords.Max(record => (DateTime?)record.EvaluatedAt), financialRecords.Count == 0 ? (DateTime?)null : financialRecords.Max(record => (DateTime?)record.EvaluatedAt) }.Max(),
+                "A bid is complete when all technical criteria have a score and a financial evaluation record exists."),
             new("Unified evaluation report", "Evaluation Committee", latestReportStatus,
                 latestReportCount, 1, latestReport?.SubmittedAt ?? latestReport?.CreatedAt,
                 latestReportStageDetails),
             new("Sourcing Manager review", "Sourcing Manager", GetTrackingManagerDecision(latestManagerApproval?.Decision),
-                managerCompletedCount, managerTotalCount, managerLastUpdated, managerReviewDetails),
-            new("Overall eligible-bid evaluation", "Technical and Financial Representatives", GetStageStatus(completedOverall, eligibleCount), completedOverall, eligibleCount,
-                new[] { technicalRecords.Count == 0 ? (DateTime?)null : technicalRecords.Max(record => (DateTime?)record.EvaluatedAt), financialRecords.Count == 0 ? (DateTime?)null : financialRecords.Max(record => (DateTime?)record.EvaluatedAt) }.Max(),
-                "A bid is complete when all technical criteria have a score and a financial evaluation record exists.")
+                managerCompletedCount, managerTotalCount, managerLastUpdated, managerReviewDetails)
         };
 
         var committeeProgress = committeeEntities.Select(member =>

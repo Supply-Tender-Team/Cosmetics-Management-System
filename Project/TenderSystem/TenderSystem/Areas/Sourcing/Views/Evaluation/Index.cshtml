@@ -143,8 +143,8 @@
             <dl>
                 <div><dt>Tender status</dt><dd><partial name="_StatusBadge" model="Model.SelectedTender.Status" /></dd></div>
                 <div><dt>Submission deadline</dt><dd>@Model.SelectedTender.Deadline.ToString("dd MMM yyyy, HH:mm 'UTC'")</dd></div>
-                <div><dt>Submitted bids</dt><dd>@Model.SelectedTender.SubmittedBidCount</dd></div>
-                <div><dt>Eligible bids</dt><dd>@Model.SelectedTender.EligibleBidCount</dd></div>
+                <div class="tracking-tender-count"><dt>Submitted bids</dt><dd>@Model.SelectedTender.SubmittedBidCount</dd></div>
+                <div class="tracking-tender-count"><dt>Eligible bids</dt><dd>@Model.SelectedTender.EligibleBidCount</dd></div>
             </dl>
         </section>
 
@@ -360,12 +360,12 @@
             <form method="get" asp-area="Sourcing" asp-controller="Evaluation" asp-action="Index" class="tracking-filters">
                 <input type="hidden" name="tenderId" value="@Model.SelectedTenderId" />
                 <div>
-                    <label asp-for="Filters.SupplierSearch" class="form-label">Search supplier</label>
+                    <label id="Filters_SupplierSearch-label" for="tracking-supplier-trigger" class="form-label">Search supplier</label>
                     <div class="tracking-supplier-picker" data-tracking-supplier-picker>
                         <input asp-for="Filters.SupplierSearch" type="hidden" data-tracking-supplier-value />
-                        <button type="button" class="form-select tracking-supplier-trigger" data-tracking-supplier-trigger
-                                aria-labelledby="Filters_SupplierSearch-label" aria-haspopup="listbox" aria-expanded="false" aria-controls="tracking-supplier-options">
-                            <span data-tracking-supplier-current>
+                        <button type="button" id="tracking-supplier-trigger" class="form-select tracking-supplier-trigger" data-tracking-supplier-trigger
+                                aria-labelledby="Filters_SupplierSearch-label tracking-supplier-current" aria-haspopup="listbox" aria-expanded="false" aria-controls="tracking-supplier-options">
+                            <span id="tracking-supplier-current" data-tracking-supplier-current>
                                 @if (!string.IsNullOrWhiteSpace(Model.Filters.SupplierSearch))
                                 {
                                     <strong>@Model.Filters.SupplierSearch</strong><small>Selected supplier</small>
@@ -378,12 +378,12 @@
                             <i class="bi bi-chevron-down" aria-hidden="true"></i>
                         </button>
                         <div class="tracking-supplier-menu" data-tracking-supplier-menu hidden>
-<div class="tracking-supplier-search-box">
+                            <div class="tracking-supplier-search-box">
                                 <i class="bi bi-search" aria-hidden="true"></i>
                                 <input type="search" placeholder="Search supplier names…" aria-label="Search supplier names"
                                    data-tracking-supplier-search autocomplete="off" />
                             </div>
-                            <div id="tracking-supplier-options" class="tracking-supplier-options" role="listbox" data-tracking-supplier-options>
+                            <div id="tracking-supplier-options" class="tracking-supplier-options" role="listbox" aria-labelledby="Filters_SupplierSearch-label" data-tracking-supplier-options>
                                 <button type="button" class="tracking-supplier-option @(string.IsNullOrWhiteSpace(Model.Filters.SupplierSearch) ? "is-selected" : "")"
                                         role="option" aria-selected="@string.IsNullOrWhiteSpace(Model.Filters.SupplierSearch).ToString().ToLowerInvariant()" tabindex="-1"
                                         data-tracking-supplier-option data-value="" data-label="All suppliers" data-search="all suppliers">
