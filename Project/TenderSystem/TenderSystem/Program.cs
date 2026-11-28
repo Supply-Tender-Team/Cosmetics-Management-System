@@ -118,6 +118,7 @@ using (var scope = app.Services.CreateScope())
         await DemoDataSeeder.SeedAsync(scope.ServiceProvider, app.Environment.IsDevelopment());
         await DemoDataSeeder.FixManagerSeatsAsync(scope.ServiceProvider, app.Environment.IsDevelopment());
         await DemoDataSeeder.FixDemoTopCommitteeAsync(scope.ServiceProvider, app.Environment.IsDevelopment());
+        await DemoDataSeeder.SeedShowcaseAsync(scope.ServiceProvider, app.Environment.IsDevelopment());   // SEED_SHOWCASE=true: the presentation story (Data/Seed/SHOWCASE-STORY.md)
     }
     catch (Exception ex)
     {
