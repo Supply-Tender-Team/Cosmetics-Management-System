@@ -35,35 +35,46 @@ public class UsersController : Controller
         _roleManager = roleManager;
     }
 
+    // GET: the employee list with search, filters and pages. The filter form also uses GET.
+    [HttpGet]
     public async Task<IActionResult> Index(string? search, int? departmentId, string? roleId, string status = "All", int page = 1)
     {
+        // Step 1: clean the request values.
         search = search?.Trim();
         if (status is not ("Active" or "Inactive")) status = "All";
 
-        var employees = _db.Users.AsNoTracking().Where(user => user.UserType == "Employee" &&
-            !_db.UserRoles.Any(userRole => userRole.UserId == user.Id &&
-                _db.Roles.Any(role => role.Id == userRole.RoleId && role.Name == Roles.Admin)));
+        // Step 2: all employees = accounts of type Employee that are not Admins.
+        // "employees" is an IQueryable: the filters below are added to it and the database runs ONE query for each result.
+        var adminIds = await (from userRole in _db.UserRoles
+                              join role in _db.Roles on userRole.RoleId equals role.Id
+                              where role.Name == Roles.Admin
+                              select userRole.UserId).ToListAsync();
+        var employees = _db.Users.AsNoTracking()
+            .Where(user => user.UserType == Statuses.UserTypes.Employee && !adminIds.Contains(user.Id));
+
+        // Step 3: the numbers and the drop-down lists at the top of the page (not affected by the filters).
         var model = new UsersPageViewModel
         {
             Search = search,
             DepartmentId = departmentId,
             RoleId = roleId,
-            Status = status,
-            TotalCount = await employees.CountAsync(),
-            ActiveCount = await employees.CountAsync(user => user.IsActive),
-            DepartmentCount = await _db.Departments.AsNoTracking().CountAsync(),
-            Departments = await _db.Departments.AsNoTracking()
-                .OrderBy(department => department.Name)
-                .Select(department => new UserDepartmentOption { Id = department.Id, Name = department.Name })
-                .ToListAsync(),
-            Roles = await (from userRole in _db.UserRoles.AsNoTracking()
-                           join user in employees on userRole.UserId equals user.Id
-                           join role in _db.Roles.AsNoTracking() on userRole.RoleId equals role.Id
-                           select new UserRoleOption { Id = role.Id, Name = role.Name ?? "" })
-                .Distinct().OrderBy(role => role.Name).ToListAsync()
+            Status = status
         };
+        model.TotalCount = await employees.CountAsync();
+        model.ActiveCount = await employees.CountAsync(user => user.IsActive);
         model.InactiveCount = model.TotalCount - model.ActiveCount;
+        model.DepartmentCount = await _db.Departments.AsNoTracking().CountAsync();
+        model.Departments = await _db.Departments.AsNoTracking()
+            .OrderBy(department => department.Name)
+            .Select(department => new UserDepartmentOption { Id = department.Id, Name = department.Name })
+            .ToListAsync();
+        model.Roles = await (from userRole in _db.UserRoles.AsNoTracking()
+                             join user in employees on userRole.UserId equals user.Id
+                             join role in _db.Roles.AsNoTracking() on userRole.RoleId equals role.Id
+                             select new UserRoleOption { Id = role.Id, Name = role.Name ?? "" })
+            .Distinct().OrderBy(role => role.Name).ToListAsync();
 
+        // Step 4: apply the filters the user chose. Filtering stays in the database.
         if (!string.IsNullOrWhiteSpace(search))
             employees = employees.Where(user => user.FullName.Contains(search) || (user.Email != null && user.Email.Contains(search)));
         if (departmentId.HasValue)
@@ -73,6 +84,7 @@ public class UsersController : Controller
         if (status == "Active") employees = employees.Where(user => user.IsActive);
         if (status == "Inactive") employees = employees.Where(user => !user.IsActive);
 
+        // Step 5: pagination. Count the filtered employees, then read only the rows of the current page.
         model.FilteredCount = await employees.CountAsync();
         model.PageCount = Math.Max(1, (int)Math.Ceiling(model.FilteredCount / (double)UsersPageViewModel.PageSize));
         model.Page = Math.Clamp(page, 1, model.PageCount);
@@ -90,6 +102,7 @@ public class UsersController : Controller
                 CreatedAt = user.CreatedAt
             }).ToListAsync();
 
+        // Step 6: the roles of the users on this page (one query for the whole page, not one per user).
         var userIds = model.Users.Select(user => user.Id).ToList();
         var assignments = await (from userRole in _db.UserRoles.AsNoTracking()
                                  join role in _db.Roles.AsNoTracking() on userRole.RoleId equals role.Id
@@ -101,8 +114,11 @@ public class UsersController : Controller
             var roleNames = assignments.Where(item => item.UserId == user.Id)
                 .Select(item => item.Name).OfType<string>().ToArray();
             user.Roles = string.Join(", ", roleNames);
-            user.CanManage = user.Id != currentUserId && roleNames.Length > 0 &&
-                roleNames.All(role => EmployeeRoles.Contains(role));
+
+            // You cannot manage your own account, and only accounts whose roles are all employee roles can be managed.
+            bool isOtherUser = user.Id != currentUserId;
+            bool hasOnlyEmployeeRoles = roleNames.Length > 0 && roleNames.All(role => EmployeeRoles.Contains(role));
+            user.CanManage = isOtherUser && hasOnlyEmployeeRoles;
         }
 
         return View(model);
@@ -121,24 +137,29 @@ public class UsersController : Controller
     private async Task<IActionResult> SetActiveAsync(string id, bool isActive, bool? expectedIsActive,
         string? search, int? departmentId, string? roleId, string status)
     {
+        // Step 1: validate the request.
         if (string.IsNullOrWhiteSpace(id) || !expectedIsActive.HasValue) return BadRequest();
         try
         {
             await using var transaction = await _db.Database.BeginTransactionAsync();
             var user = await FindManageableEmployeeAsync(id);
             if (user is null) return NotFound();
+
+            // Step 2: the page was loaded earlier. If somebody else already changed this account, stop.
             if (user.IsActive != expectedIsActive.Value || user.IsActive == isActive)
             {
                 TempData["UserError"] = "This employee's status changed. Refresh the list and try again.";
                 return RedirectToAction(nameof(Index), new { search, departmentId, roleId, status });
             }
 
+            // Step 3: a person with a fixed evaluation-committee position cannot be disabled before being replaced.
             if (!isActive && await _db.StandingCommitteeMembers.AnyAsync(row => row.UserId == user.Id))
             {
                 TempData["UserError"] = "This person holds a fixed position in Admin > Evaluation committee. Replace him there first, then disable the account.";
                 return RedirectToAction(nameof(Index), new { search, departmentId, roleId, status });
             }
 
+            // Step 4: save. A disabled account also gets a new security stamp, so it is signed out at once.
             user.IsActive = isActive;
             var result = await _userManager.UpdateAsync(user);
             if (!result.Succeeded)
@@ -191,13 +212,23 @@ public class UsersController : Controller
         return RedirectToAction(nameof(Index), new { search, departmentId, roleId, status });
     }
 
+    // Finds an employee the Admin is allowed to manage, or returns null.
+    // Not allowed: your own account, non-employees, and accounts with a role that is not an employee role.
     private async Task<ApplicationUser?> FindManageableEmployeeAsync(string id)
     {
-        if (id == User.FindFirstValue(ClaimTypes.NameIdentifier)) return null;
+        // You cannot manage your own account.
+        string? currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (id == currentUserId) return null;
+
         var user = await _userManager.FindByIdAsync(id);
-        if (user is null || user.UserType != "Employee") return null;
+        if (user is null || user.UserType != Statuses.UserTypes.Employee) return null;
+
+        // Every role of the account must be an employee role (so Admin and Supplier accounts are excluded).
         var roles = await _userManager.GetRolesAsync(user);
-        return roles.Count > 0 && roles.All(role => EmployeeRoles.Contains(role)) ? user : null;
+        bool hasOnlyEmployeeRoles = roles.Count > 0 && roles.All(role => EmployeeRoles.Contains(role));
+        if (!hasOnlyEmployeeRoles) return null;
+
+        return user;
     }
 
     // ---- Modal support -------------------------------------------------------------
@@ -211,7 +242,7 @@ public class UsersController : Controller
     {
         if (string.IsNullOrWhiteSpace(id)) return BadRequest();
         var user = await _db.Users.AsNoTracking()
-            .Where(item => item.Id == id && item.UserType == "Employee")
+            .Where(item => item.Id == id && item.UserType == Statuses.UserTypes.Employee)
             .Select(item => new UserDetailsViewModel
             {
                 Id = item.Id,
@@ -257,21 +288,26 @@ public class UsersController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(CreateUserViewModel model)
     {
+        // Step 1: clean the text the Admin typed.
         model.FullName = model.FullName?.Trim() ?? "";
         model.Email = model.Email?.Trim() ?? "";
         model.JobTitle = model.JobTitle?.Trim();
         model.PhoneNumber = model.PhoneNumber?.Trim();
 
+        // Step 2: validate on the server (the browser also validates, but the server must never trust it).
         if (string.IsNullOrWhiteSpace(model.FullName)) ModelState.AddModelError(nameof(model.FullName), "Full name is required.");
         else if (model.FullName.Length < 2 || model.FullName.Length > 150)
             ModelState.AddModelError(nameof(model.FullName), "Full name must be between 2 and 150 characters.");
         if (string.IsNullOrWhiteSpace(model.Email)) ModelState.AddModelError(nameof(model.Email), "Email is required.");
-        var departmentName = model.DepartmentId.HasValue
-            ? await _db.Departments.AsNoTracking()
-                .Where(d => d.Id == model.DepartmentId.Value && d.IsActive)
-                .Select(d => d.Name).SingleOrDefaultAsync()
-            : null;
-        if (departmentName is null)
+
+        // The department must exist and be active.
+        bool departmentIsActive = false;
+        if (model.DepartmentId.HasValue)
+        {
+            departmentIsActive = await _db.Departments.AsNoTracking()
+                .AnyAsync(d => d.Id == model.DepartmentId.Value && d.IsActive);
+        }
+        if (!departmentIsActive)
             ModelState.AddModelError(nameof(model.DepartmentId), "Select an active department.");
         if (string.IsNullOrWhiteSpace(model.Role) || !EmployeeRoles.Contains(model.Role) ||
             !await _roleManager.RoleExistsAsync(model.Role))
@@ -279,6 +315,7 @@ public class UsersController : Controller
         if (!string.IsNullOrWhiteSpace(model.Email) && await _userManager.FindByEmailAsync(model.Email) is not null)
             ModelState.AddModelError(nameof(model.Email), "This email is already in use.");
 
+        // Step 3: if everything is valid, create the account.
         if (ModelState.IsValid)
         {
             // Creates the account with a temporary password, emails it, audits it. See TASKS.md (AUTH-03).
@@ -312,7 +349,7 @@ public class UsersController : Controller
     public async Task<IActionResult> Edit(string id)
     {
         var user = await _userManager.FindByIdAsync(id);
-        if (user is null || user.UserType != "Employee") return NotFound();
+        if (user is null || user.UserType != Statuses.UserTypes.Employee) return NotFound();
 
         var currentRoles = await _userManager.GetRolesAsync(user);
         if (currentRoles.Contains(Roles.Admin) || currentRoles.Contains(Roles.Supplier)) return NotFound();
@@ -338,7 +375,7 @@ public class UsersController : Controller
     public async Task<IActionResult> Edit(EditUserViewModel model)
     {
         var user = await _userManager.FindByIdAsync(model.Id);
-        if (user is null || user.UserType != "Employee") return NotFound();
+        if (user is null || user.UserType != Statuses.UserTypes.Employee) return NotFound();
 
         var currentRoles = await _userManager.GetRolesAsync(user);
         if (currentRoles.Contains(Roles.Admin) || currentRoles.Contains(Roles.Supplier)) return NotFound();
@@ -372,12 +409,11 @@ public class UsersController : Controller
                 ModelState.AddModelError(nameof(model.Role), "This person sits on the evaluation committee of a tender that is not finished. The role cannot be changed yet.");
         }
 
+        // If something is wrong, show the form again with the error messages.
         if (!ModelState.IsValid)
-        {
-            await PopulateEditOptionsAsync(model, user.DepartmentId);
-            return FormResult("_EditForm", model);
-        }
+            return await ShowEditFormAgainAsync(model, user.DepartmentId);
 
+        // Save the changes. The transaction makes sure the profile and the role change are saved together or not at all.
         await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         try
         {
@@ -386,8 +422,7 @@ public class UsersController : Controller
             if (string.Join("|", currentRoles.OrderBy(role => role)) != model.OriginalRoles)
             {
                 ModelState.AddModelError("", "This employee's roles changed. Reload the page and try again.");
-                await PopulateEditOptionsAsync(model, user.DepartmentId);
-                return FormResult("_EditForm", model);
+                return await ShowEditFormAgainAsync(model, user.DepartmentId);
             }
 
             user.FullName = model.FullName;
@@ -399,8 +434,7 @@ public class UsersController : Controller
             if (!updateResult.Succeeded)
             {
                 AddIdentityErrors(updateResult);
-                await PopulateEditOptionsAsync(model, user.DepartmentId);
-                return FormResult("_EditForm", model);
+                return await ShowEditFormAgainAsync(model, user.DepartmentId);
             }
 
             if (!currentRoles.Contains(model.Role))
@@ -409,8 +443,7 @@ public class UsersController : Controller
                 if (!addRoleResult.Succeeded)
                 {
                     AddIdentityErrors(addRoleResult);
-                    await PopulateEditOptionsAsync(model, user.DepartmentId);
-                    return FormResult("_EditForm", model);
+                    return await ShowEditFormAgainAsync(model, user.DepartmentId);
                 }
             }
 
@@ -421,8 +454,7 @@ public class UsersController : Controller
                 if (!removeRoleResult.Succeeded)
                 {
                     AddIdentityErrors(removeRoleResult);
-                    await PopulateEditOptionsAsync(model, user.DepartmentId);
-                    return FormResult("_EditForm", model);
+                    return await ShowEditFormAgainAsync(model, user.DepartmentId);
                 }
             }
 
@@ -439,7 +471,13 @@ public class UsersController : Controller
             ModelState.AddModelError("", "Could not save the employee. Please try again.");
         }
 
-        await PopulateEditOptionsAsync(model, user.DepartmentId);
+        return await ShowEditFormAgainAsync(model, user.DepartmentId);
+    }
+
+    // Fills the drop-down lists again and shows the edit form with the error messages.
+    private async Task<IActionResult> ShowEditFormAgainAsync(EditUserViewModel model, int? currentDepartmentId)
+    {
+        await PopulateEditOptionsAsync(model, currentDepartmentId);
         return FormResult("_EditForm", model);
     }
 

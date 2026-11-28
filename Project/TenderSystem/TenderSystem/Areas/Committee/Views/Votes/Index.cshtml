@@ -100,13 +100,31 @@
                 {
                     // Display only; the vote page and CastVoteAsync re-check everything on the server.
                     var canVoteNow = Model.CommitteeComplete && tender.ReportReady && !tender.PausedByClarification && !tender.IVoted;
+
+                    // The status pill: colour, icon and text depend on whether this member voted and whether voting is open.
+                    string pillClass = "is-blocked";
+                    string pillIcon = "bi-lock";
+                    string pillText = "Voting unavailable";
+                    if (tender.IVoted)
+                    {
+                        pillClass = "is-soft";
+                        pillIcon = "bi-check-circle";
+                        pillText = "You voted";
+                    }
+                    else if (canVoteNow)
+                    {
+                        pillClass = "is-strong";
+                        pillIcon = "bi-pencil-square";
+                        pillText = "Your vote is needed";
+                    }
+
                     <li class="cv-item @(canVoteNow ? "is-action" : "")" style="--j: @(awaitingIndex++)">
                         <div>
                             <p class="cv-number">@tender.TenderNumber</p>
                             <h3 class="cv-title">@tender.Title</h3>
                             <ul class="cv-meta">
                                 <li class="cv-pill"><i class="bi bi-people" aria-hidden="true"></i>@tender.VotesReceived of 4 votes</li>
-                                <li class="cv-pill @(tender.IVoted ? "is-soft" : canVoteNow ? "is-strong" : "is-blocked")"><i class="bi @(tender.IVoted ? "bi-check-circle" : canVoteNow ? "bi-pencil-square" : "bi-lock")" aria-hidden="true"></i>@(tender.IVoted ? "You voted" : canVoteNow ? "Your vote is needed" : "Voting unavailable")</li>
+                                <li class="cv-pill @pillClass"><i class="bi @pillIcon" aria-hidden="true"></i>@pillText</li>
                                 <li class="cv-pill">@tender.StatusText</li>
                             </ul>
                             <div class="cv-progress-track" role="progressbar" aria-label="Committee voting progress" aria-valuemin="0" aria-valuemax="4" aria-valuenow="@tender.VotesReceived" aria-valuetext="@tender.VotesReceived of 4 members voted">
@@ -117,7 +135,11 @@
                                     <ul class="cv-member-list" aria-label="Committee member recorded votes">
                                         @foreach (var member in tender.MemberProgress)
                                         {
-                                            var choiceClass = member.Vote == Statuses.VoteType.Approve ? "is-approve" : member.Vote == Statuses.VoteType.Reject ? "is-reject" : member.Vote == Statuses.VoteType.Retender ? "is-retender" : "";
+                                            // The CSS class that colours the member's row according to the recorded vote.
+                                            string choiceClass = "";
+                                            if (member.Vote == Statuses.VoteType.Approve) choiceClass = "is-approve";
+                                            else if (member.Vote == Statuses.VoteType.Reject) choiceClass = "is-reject";
+                                            else if (member.Vote == Statuses.VoteType.Retender) choiceClass = "is-retender";
                                             <li class="cv-member @choiceClass">
                                                 <span class="cv-member-name fw-semibold">@member.DisplayName @if (member.IsCurrentUser) { <small class="text-muted fw-normal">(You)</small> }</span>
                                                 <span class="cv-member-state @(member.HasVoted ? "is-voted" : "")">@if (member.HasVoted) { <i class="bi bi-check-circle-fill" aria-hidden="true"></i> } @(member.HasVoted ? "Vote recorded" : "Awaiting Vote")</span>
@@ -167,12 +189,29 @@
                 @{ var decidedIndex = 0; }
                 @foreach (var tender in Model.Decided)
                 {
+                    // The final outcome pill: colour, icon and words.
+                    string outcomeClass = "is-rejected";
+                    string outcomeIcon = "bi-x-circle";
+                    string outcomeText = "Rejected";
+                    if (tender.Outcome == Statuses.ApprovalDecision.Approved)
+                    {
+                        outcomeClass = "is-awarded";
+                        outcomeIcon = "bi-award";
+                        outcomeText = "Awarded";
+                    }
+                    else if (tender.Outcome == Statuses.ApprovalDecision.RetenderRequired)
+                    {
+                        outcomeClass = "is-pending";
+                        outcomeIcon = "bi-arrow-repeat";
+                        outcomeText = "Retender Required";
+                    }
+
                     <li class="cv-item is-decided @(tender.Outcome == Statuses.ApprovalDecision.Approved ? "is-awarded" : "")" style="--j: @(decidedIndex++)">
                         <div>
                             <p class="cv-number">@tender.TenderNumber</p>
                             <h3 class="cv-title">@tender.Title</h3>
                             <ul class="cv-meta">
-                                <li class="cv-pill @(tender.Outcome == Statuses.ApprovalDecision.Approved ? "is-awarded" : tender.Outcome == Statuses.ApprovalDecision.RetenderRequired ? "is-pending" : "is-rejected")"><i class="bi @(tender.Outcome == Statuses.ApprovalDecision.Approved ? "bi-award" : tender.Outcome == Statuses.ApprovalDecision.RetenderRequired ? "bi-arrow-repeat" : "bi-x-circle")" aria-hidden="true"></i>@(tender.Outcome == Statuses.ApprovalDecision.Approved ? "Awarded" : tender.Outcome == Statuses.ApprovalDecision.RetenderRequired ? "Retender Required" : "Rejected") · Final decision</li>
+                                <li class="cv-pill @outcomeClass"><i class="bi @outcomeIcon" aria-hidden="true"></i>@outcomeText · Final decision</li>
                                 <li class="cv-pill"><i class="bi bi-calendar3" aria-hidden="true"></i><time datetime="@tender.DecidedAt.ToString("O")">@tender.DecidedAt.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)</time></li>
                             </ul>
                             <div class="cv-progress-track" role="progressbar" aria-label="Committee voting progress" aria-valuemin="0" aria-valuemax="4" aria-valuenow="4" aria-valuetext="4 of 4 members voted">

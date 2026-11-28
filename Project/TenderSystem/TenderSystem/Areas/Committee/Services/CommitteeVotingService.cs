@@ -233,16 +233,23 @@ public class CommitteeVotingService
             .Where(u => members.Contains(u.Id))
             .OrderBy(u => u.FullName).ThenBy(u => u.Id)
             .Select(u => new { u.Id, u.FullName }).ToListAsync();
-        var memberProgress = memberNames.Select(member => new MemberProgressViewModel
+
+        // One row per committee member: who voted and what they chose.
+        var memberProgress = new List<MemberProgressViewModel>();
+        foreach (var member in memberNames)
         {
-            DisplayName = member.FullName,
-            IsCurrentUser = member.Id == userId,
-            HasVoted = memberVotes.Any(v => v.MemberUserId == member.Id),
-            Vote = memberVotes.FirstOrDefault(v => v.MemberUserId == member.Id)?.Vote,
-            Reason = ReasonToShow(
-                memberVotes.FirstOrDefault(v => v.MemberUserId == member.Id)?.Vote,
-                memberVotes.FirstOrDefault(v => v.MemberUserId == member.Id)?.Comment)
-        }).ToList();
+            // The recorded vote of this member (null when the member has not voted yet).
+            var memberVote = memberVotes.FirstOrDefault(v => v.MemberUserId == member.Id);
+
+            memberProgress.Add(new MemberProgressViewModel
+            {
+                DisplayName = member.FullName,
+                IsCurrentUser = member.Id == userId,
+                HasVoted = memberVote is not null,
+                Vote = memberVote?.Vote,
+                Reason = ReasonToShow(memberVote?.Vote, memberVote?.Comment)
+            });
+        }
         var isMember = members.Contains(userId);
         // Only CURRENT committee members (checked in the database) see the recommended supplier and price.
         var canSeeRecommendation = isMember;
@@ -266,15 +273,32 @@ public class CommitteeVotingService
             Outcome = decision?.Decision
         };
 
-        // The first reason that blocks this user from voting (null = the user can vote now).
-        status.BlockReason =
-            (status.IsFinalized ? "The final Top Committee decision for this tender has been recorded." : null)
-            ?? check.BlockReason
-            ?? (members.Count != RequiredMembers
-                ? $"The Top Committee must have exactly {RequiredMembers} active members (currently {members.Count}). Ask the Admin to fix the committee accounts."
-                : null)
-            ?? (!isMember ? "Your account is not one of the four active Top Committee members." : null)
-            ?? (myVote is not null ? "You have already voted on this tender." : null);
+        // The FIRST reason that blocks this user from voting. The order matters: the first condition that is true wins.
+        // BlockReason stays null when nothing blocks the user (the user can vote now).
+        if (status.IsFinalized)
+        {
+            status.BlockReason = "The final Top Committee decision for this tender has been recorded.";
+        }
+        else if (check.BlockReason is not null)
+        {
+            status.BlockReason = check.BlockReason; // the tender itself is not ready for voting
+        }
+        else if (members.Count != RequiredMembers)
+        {
+            status.BlockReason = $"The Top Committee must have exactly {RequiredMembers} active members (currently {members.Count}). Ask the Admin to fix the committee accounts.";
+        }
+        else if (!isMember)
+        {
+            status.BlockReason = "Your account is not one of the four active Top Committee members.";
+        }
+        else if (myVote is not null)
+        {
+            status.BlockReason = "You have already voted on this tender.";
+        }
+        else
+        {
+            status.BlockReason = null;
+        }
 
         // All four votes are in but no decision is saved: explain why and allow a retry.
         if (!status.IsFinalized && members.Count == RequiredMembers && votesReceived == RequiredMembers && isMember)
@@ -300,6 +324,7 @@ public class CommitteeVotingService
     /// </summary>
     public async Task<VoteResult> CastVoteAsync(int tenderId, string userId, string? vote, string? reason)
     {
+        // Step 1: clean and validate what the member sent (the browser is never trusted).
         vote = vote?.Trim();
         reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
 
@@ -320,15 +345,19 @@ public class CommitteeVotingService
 
         try
         {
+            // Step 2: everything below runs in ONE transaction. Locking the tender row makes votes on the same
+            // tender wait for each other, so the fourth vote cannot be counted twice.
             await using var transaction = await _db.Database.BeginTransactionAsync();
             await LockTenderAsync(tenderId);
 
+            // Step 3: voting needs exactly four eligible members, and this member must be one of them.
             members = await GetEligibleMemberIdsAsync();
             if (members.Count != RequiredMembers)
                 return VoteResult.Fail($"Voting is not possible: the Top Committee must have exactly {RequiredMembers} active members (currently {members.Count}).");
             if (!members.Contains(userId))
                 return VoteResult.Fail("Your account is not one of the four active Top Committee members.");
 
+            // Step 4: the tender must be ready for voting, and each member votes only once.
             var check = await CheckTenderAsync(tenderId);
             if (check.BlockReason is not null) return VoteResult.Fail(check.BlockReason);
 
@@ -336,6 +365,7 @@ public class CommitteeVotingService
                 .AnyAsync(v => v.TenderId == tenderId && v.MemberUserId == userId);
             if (alreadyVoted) return VoteResult.Fail("You have already voted on this tender. Votes cannot be changed.");
 
+            // Step 5: save the vote.
             var newVote = new TopCommitteeVote
             {
                 TenderId = tenderId,
@@ -369,6 +399,7 @@ public class CommitteeVotingService
             return VoteResult.Fail("Your vote could not be saved right now. Please try again.");
         }
 
+        // Step 6: the vote is committed. Now send notifications (a failure here never undoes the vote).
         if (plan?.Kind == DecisionKind.Finalized)
         {
             var noticesSaved = await _notifier.SendDecisionNoticesAsync(tenderId, members);
@@ -565,15 +596,34 @@ public class CommitteeVotingService
             .Select(a => new { a.Decision, a.ReportId })
             .FirstOrDefaultAsync();
 
-        var report = managerDecision is null ? null : await _db.EvaluationReports.AsNoTracking()
-            .Where(r => r.Id == managerDecision.ReportId && r.TenderId == tenderId)
-            .Select(r => new { r.Id, r.Status, r.RecommendedBidId })
-            .FirstOrDefaultAsync();
+        // The evaluation report named by that decision (it must belong to this tender).
+        // The database is asked only when a Manager decision exists.
+        ReportInfo? report = null;
+        if (managerDecision is not null)
+        {
+            report = await _db.EvaluationReports.AsNoTracking()
+                .Where(r => r.Id == managerDecision.ReportId && r.TenderId == tenderId)
+                .Select(r => new ReportInfo { Id = r.Id, Status = r.Status, RecommendedBidId = r.RecommendedBidId })
+                .FirstOrDefaultAsync();
+        }
 
-        var bid = report?.RecommendedBidId is int bidId ? await _db.Bids.AsNoTracking()
-            .Where(b => b.Id == bidId && b.TenderId == tenderId)
-            .Select(b => new { b.Id, b.TotalPrice, b.Currency, Supplier = b.SupplierProfile.CompanyName })
-            .FirstOrDefaultAsync() : null;
+        // The recommended bid named by the report (it must belong to this tender).
+        // The database is asked only when the report names a bid.
+        BidInfo? bid = null;
+        if (report is not null && report.RecommendedBidId.HasValue)
+        {
+            int recommendedBidId = report.RecommendedBidId.Value;
+            bid = await _db.Bids.AsNoTracking()
+                .Where(b => b.Id == recommendedBidId && b.TenderId == tenderId)
+                .Select(b => new BidInfo
+                {
+                    Id = b.Id,
+                    TotalPrice = b.TotalPrice,
+                    Currency = b.Currency,
+                    Supplier = b.SupplierProfile.CompanyName
+                })
+                .FirstOrDefaultAsync();
+        }
 
         if (report is not null) result.ReportId = report.Id;
         if (bid is not null)
@@ -617,6 +667,22 @@ public class CommitteeVotingService
             return result.Block("Voting is paused until the committee's clarification request is resolved by the Sourcing Manager.");
 
         return result;
+    }
+
+    // Two small result holders used only by CheckTenderAsync (they carry just the columns that method needs).
+    private class ReportInfo
+    {
+        public int Id { get; set; }
+        public string Status { get; set; } = "";
+        public int? RecommendedBidId { get; set; }
+    }
+
+    private class BidInfo
+    {
+        public int Id { get; set; }
+        public decimal TotalPrice { get; set; }
+        public string Currency { get; set; } = "";
+        public string Supplier { get; set; } = "";
     }
 }
 

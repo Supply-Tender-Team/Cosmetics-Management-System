@@ -42,6 +42,7 @@ public class VotesController : Controller
         return reason is null ? original : View("Unavailable", reason);
     }
 
+    // GET: shows the voting page of one tender (the id is the tender id): its status and the vote form.
     [HttpGet]
     public async Task<IActionResult> Cast(int id)
     {
@@ -54,6 +55,7 @@ public class VotesController : Controller
         return View(new CastVotePageViewModel { Status = status, Form = new CastVoteViewModel { TenderId = id } });
     }
 
+    // POST: records the vote of the signed-in member. All voting rules are checked inside CommitteeVotingService.
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Cast(CastVoteViewModel form)
@@ -95,7 +97,10 @@ public class VotesController : Controller
         if (userId is null) return Challenge();
 
         var result = await _voting.RetryFinalizeAsync(tenderId, userId);
-        TempData[result.Success ? "VoteSuccess" : "VoteError"] = result.Message;
+        if (result.Success)
+            TempData["VoteSuccess"] = result.Message;
+        else
+            TempData["VoteError"] = result.Message;
         if (result.NotificationWarning)
             TempData["VoteWarning"] = "The final decision was recorded, but some notifications could not be saved.";
         return RedirectToAction(nameof(Cast), new { id = tenderId });

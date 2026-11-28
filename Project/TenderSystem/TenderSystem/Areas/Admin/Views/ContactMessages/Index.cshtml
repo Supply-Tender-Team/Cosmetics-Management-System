@@ -24,7 +24,7 @@
     for (var p = 1; p <= Model.PageCount; p++)
     {
         if (p == 1 || p == Model.PageCount || Math.Abs(p - Model.Page) <= 2) pages.Add(p);
-        else if (pages.Count > 0 && pages[^1] != 0) pages.Add(0);
+        else if (pages.Count > 0 && pages[pages.Count - 1] != 0) pages.Add(0);
     }
 }
 
@@ -32,14 +32,27 @@
     // Two letters for the avatar circle, e.g. "Layla Hassan" -> "LH".
     private static string Initials(string name)
     {
-        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length == 0) return "?";
-        var letters = parts.Length == 1 ? parts[0][..1] : $"{parts[0][0]}{parts[^1][0]}";
+        var nameParts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (nameParts.Length == 0) return "?";
+
+        // One word: its first letter. Several words: the first letter of the first and of the last word.
+        string letters = nameParts[0].Substring(0, 1);
+        if (nameParts.Length > 1)
+            letters = letters + nameParts[nameParts.Length - 1].Substring(0, 1);
         return letters.ToUpperInvariant();
     }
 
-    // Same sender always gets the same avatar tone (0-3).
-    private static int Tone(string email) => email.ToLowerInvariant().Sum(c => c) % 4;
+    // The avatar colour (0 to 3): add up the character codes of the email and keep the remainder of 4.
+    // The same sender always gets the same colour.
+    private static int Tone(string email)
+    {
+        int letterSum = 0;
+        foreach (char letter in email.ToLowerInvariant())
+        {
+            letterSum += letter;
+        }
+        return letterSum % 4;
+    }
 
     // Short time label. Dates are stored in UTC.
     private static string When(DateTime utc)

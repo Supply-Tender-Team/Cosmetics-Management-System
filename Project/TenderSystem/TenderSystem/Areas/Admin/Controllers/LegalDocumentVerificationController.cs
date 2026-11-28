@@ -38,6 +38,7 @@ public class LegalDocumentVerificationController : Controller
     public async Task<IActionResult> Record(int id, int documentId, string? status, string? method,
         string? reason, int? expectedVerificationId, bool confirmed, CancellationToken ct)
     {
+        // Step 1: validate the request. Only the known statuses and methods are accepted.
         if (id <= 0 || documentId <= 0) return NotFound();
         var reviewerId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (string.IsNullOrWhiteSpace(reviewerId)) return Forbid();
@@ -58,11 +59,16 @@ public class LegalDocumentVerificationController : Controller
 
         try
         {
+            // Step 2: the Serializable transaction stops two Admins from recording a decision for the same document at once.
             await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+
+            // The document must belong to this supplier (the ids come from the URL, so we never trust them).
             var belongsToSupplier = await _db.SupplierDocuments.AsNoTracking()
                 .AnyAsync(d => d.Id == documentId && d.SupplierProfileId == id, ct);
             if (!belongsToSupplier) return NotFound();
 
+            // Step 3: the page remembers the newest decision it showed (expectedVerificationId).
+            // If someone recorded a newer one meanwhile, ask the Admin to look again.
             var latestId = await _db.DocumentVerifications.AsNoTracking()
                 .Where(v => v.SupplierDocumentId == documentId)
                 .MaxAsync(v => (int?)v.Id, ct);

@@ -4,14 +4,26 @@
     ViewData["Title"] = "Top Committee Decision";
     var awarded = Model.Outcome == Statuses.ApprovalDecision.Approved;
     var retenderRequired = Model.Outcome == Statuses.ApprovalDecision.RetenderRequired;
-    var outcomeLabel = awarded ? "Awarded" : retenderRequired ? "Retender Required" : "Rejected";
-    var outcomeStyle = awarded ? "is-awarded" : retenderRequired ? "is-pending" : "is-rejected";
-    var outcomeIcon = awarded ? "bi-award" : retenderRequired ? "bi-arrow-repeat" : "bi-x-circle";
-    var outcomeMeaning = awarded
-        ? "All four members approved, so the tender is awarded to the recommended supplier and closed."
-        : retenderRequired
-            ? "No member rejected, but at least one member asked for a retender. This tender is closed and the Sourcing Officer can create a successor tender."
-            : "At least one member rejected. A rejection overrides approve and retender votes, so the tender is permanently closed and cannot be re-tendered.";
+
+    // The words, the colour and the icon of the final outcome. We start with "Rejected" and change it for the other two outcomes.
+    string outcomeLabel = "Rejected";
+    string outcomeStyle = "is-rejected";
+    string outcomeIcon = "bi-x-circle";
+    string outcomeMeaning = "At least one member rejected. A rejection overrides approve and retender votes, so the tender is permanently closed and cannot be re-tendered.";
+    if (awarded)
+    {
+        outcomeLabel = "Awarded";
+        outcomeStyle = "is-awarded";
+        outcomeIcon = "bi-award";
+        outcomeMeaning = "All four members approved, so the tender is awarded to the recommended supplier and closed.";
+    }
+    else if (retenderRequired)
+    {
+        outcomeLabel = "Retender Required";
+        outcomeStyle = "is-pending";
+        outcomeIcon = "bi-arrow-repeat";
+        outcomeMeaning = "No member rejected, but at least one member asked for a retender. This tender is closed and the Sourcing Officer can create a successor tender.";
+    }
 }
 @* OWNER: Abdallah (helping Dana with TOP-02) - the final decision report (committee members only).
    Individual votes and reasons are shown here only because the decision is final and the reader is a member.
@@ -149,9 +161,24 @@
                 {
                     var isApprove = vote.Vote == Statuses.VoteType.Approve;
                     var isRetender = vote.Vote == Statuses.VoteType.Retender;
+
+                    // The colour and the icon of this member's vote (Reject is the default).
+                    string voteStyle = "is-rejected";
+                    string voteIcon = "bi-hand-thumbs-down";
+                    if (isApprove)
+                    {
+                        voteStyle = "is-awarded";
+                        voteIcon = "bi-hand-thumbs-up";
+                    }
+                    else if (isRetender)
+                    {
+                        voteStyle = "is-pending";
+                        voteIcon = "bi-arrow-repeat";
+                    }
+
                     <tr>
                         <td class="fw-semibold">@vote.MemberName</td>
-                        <td><span class="cv-pill @(isApprove ? "is-awarded" : isRetender ? "is-pending" : "is-rejected")"><i class="bi @(isApprove ? "bi-hand-thumbs-up" : isRetender ? "bi-arrow-repeat" : "bi-hand-thumbs-down")" aria-hidden="true"></i>@vote.Vote</span></td>
+                        <td><span class="cv-pill @voteStyle"><i class="bi @voteIcon" aria-hidden="true"></i>@vote.Vote</span></td>
                         <td class="cv-reason-cell">@(vote.Reason ?? "—")</td>
                         <td class="cv-time"><time datetime="@vote.VotedAt.ToString("O")">@vote.VotedAt.ToString("dd MMM yyyy, HH:mm", CultureInfo.InvariantCulture) UTC</time></td>
                     </tr>

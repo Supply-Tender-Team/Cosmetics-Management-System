@@ -2,6 +2,10 @@ namespace TenderSystem.Areas.Admin.Models;
 
 public class DepartmentsPageViewModel
 {
+    public int TotalCount { get; set; }
+    public int ActiveCount { get; set; }
+    public int InactiveCount { get; set; }
+    public int TotalMembers { get; set; }
     public string? Search { get; set; }
     public string Status { get; set; } = "All";
     public List<DepartmentRowViewModel> Departments { get; set; } = [];

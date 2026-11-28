@@ -1,6 +1,15 @@
 @model TenderSystem.Areas.Admin.Models.CommitteePageViewModel
 @{
     ViewData["Title"] = "Evaluation committee";
+
+    // Numbers for the four cards. They are counted from the data the controller already sends.
+    var totalDepartments = Model.Departments.Count;
+    var readyDepartments = Model.Departments.Count(department => department.Available > 0);
+    var notReadyDepartments = totalDepartments - readyDepartments;
+    var membersPerTender = Model.Boxes.Count + 1; // the fixed positions + the Department Manager
+
+    // One icon for each fixed position (same order as Model.Boxes).
+    var boxIcons = new[] { "bi-briefcase", "bi-layers", "bi-calculator" };
 }
 
 @section Styles {
@@ -9,9 +18,11 @@
 }
 
 <div class="committee-page">
-    <header class="mb-4">
-        <h1 class="page-title mb-1">Evaluation committee</h1>
-        <p class="text-muted mb-0">Every tender has four committee members, all Evaluation Committee accounts. Choose the person for each of the three fixed positions below. The Department Manager is chosen on the tender form from the requesting department.</p>
+    <header class="admin-page-heading">
+        <div>
+            <h1 class="page-title"><i class="bi bi-people-fill me-2" aria-hidden="true"></i>Evaluation committee</h1>
+            <p class="mb-0">Every tender has four committee members, all Evaluation Committee accounts: three fixed positions chosen here, and one Department Manager chosen on the tender form from the requesting department.</p>
+        </div>
     </header>
 
     @if (TempData["CommitteeSuccess"] is string success)
@@ -19,92 +30,225 @@
         <div class="alert committee-alert" role="status">@success</div>
     }
 
-    @if (Model.IsComplete)
-    {
-        <div class="alert committee-alert" role="status">The three fixed positions are complete.</div>
-    }
-    else
-    {
-        <div class="alert alert-warning" role="alert">
-            <strong>The committee is not complete.</strong> Tenders cannot be published until it is.
-            <ul class="mb-0 mt-2">
-                @foreach (var problem in Model.Problems)
-                {
-                    <li>@problem</li>
-                }
-            </ul>
+    @* Four summary cards *@
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-lg-3">
+            <div class="committee-stat">
+                <span class="committee-stat-icon" aria-hidden="true"><i class="bi bi-buildings"></i></span>
+                <div><div class="committee-stat-number">@totalDepartments</div><div class="committee-stat-label">Total departments</div></div>
+            </div>
         </div>
-    }
+        <div class="col-6 col-lg-3">
+            <div class="committee-stat is-ready">
+                <span class="committee-stat-icon" aria-hidden="true"><i class="bi bi-check-circle"></i></span>
+                <div><div class="committee-stat-number">@readyDepartments</div><div class="committee-stat-label">Ready departments</div></div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="committee-stat is-not-ready">
+                <span class="committee-stat-icon" aria-hidden="true"><i class="bi bi-x-circle"></i></span>
+                <div><div class="committee-stat-number">@notReadyDepartments</div><div class="committee-stat-label">Not ready departments</div></div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="committee-stat">
+                <span class="committee-stat-icon" aria-hidden="true"><i class="bi bi-people"></i></span>
+                <div><div class="committee-stat-number">@membersPerTender</div><div class="committee-stat-label">Members per tender</div></div>
+            </div>
+        </div>
+    </div>
 
+    @* The form: three fixed positions + the Save button *@
     <form asp-area="Admin" asp-controller="Committee" asp-action="Save" method="post" data-committee-form>
-        <div class="row g-3">
-            @foreach (var box in Model.Boxes)
-            {
-                <div class="col-12 col-lg-4">
-                    <section class="committee-box" aria-labelledby="box-title-@box.Code">
-                        <h2 class="h5" id="box-title-@box.Code">@box.Title</h2>
-                        <p class="text-muted small">One Evaluation Committee account. He evaluates the same points as the other three members.</p>
-                        @if (!string.IsNullOrEmpty(box.CurrentName))
-                        {
-                            <p class="committee-current">Now: <strong>@box.CurrentName</strong>@if (!string.IsNullOrEmpty(box.CurrentDepartment)) { <small> · @box.CurrentDepartment</small> }</p>
-                        }
-                        @if (!string.IsNullOrEmpty(box.Warning))
-                        {
-                            <p class="text-danger small" role="alert">@box.Warning</p>
-                        }
-                        <label class="form-label" for="box-@box.Code">Person</label>
-                        <select id="box-@box.Code" name="Selected[@box.Code]" class="form-select" data-committee-select>
-                            <option value="">Not assigned</option>
-                            @foreach (var option in Model.Options)
-                            {
-                                <option value="@option.Id" selected="@(option.Id == box.SelectedUserId)">@option.FullName@(string.IsNullOrEmpty(option.Department) ? "" : " · " + option.Department)</option>
-                            }
-                        </select>
-                    </section>
+        <section class="committee-panel" aria-labelledby="fixed-title">
+            <div class="committee-panel-head">
+                <span class="committee-panel-icon" aria-hidden="true"><i class="bi bi-layers"></i></span>
+                <div>
+                    <h2 class="h5" id="fixed-title">Three fixed committee positions</h2>
+                    <p class="text-muted small mb-0">Choose the person for each fixed position. These members are used in all tenders.</p>
                 </div>
+            </div>
+
+            <div class="row g-3">
+                @for (var i = 0; i < Model.Boxes.Count; i++)
+                {
+                    var box = Model.Boxes[i];
+                    var isAssigned = !string.IsNullOrEmpty(box.SelectedUserId);
+                    <div class="col-12 col-lg-4">
+                        <section class="committee-box" aria-labelledby="box-title-@box.Code">
+                            <div class="committee-box-top">
+                                <span class="committee-box-icon" aria-hidden="true"><i class="bi @boxIcons[i % boxIcons.Length]"></i></span>
+                                @* The text of this badge is updated by the script below when the person is changed. *@
+                                <span class="committee-badge @(isAssigned ? "is-ready" : "is-not-ready")" data-committee-status>
+                                    <i class="bi @(isAssigned ? "bi-check2" : "bi-x-circle")" aria-hidden="true"></i> <span>@(isAssigned ? "Assigned" : "Not assigned")</span>
+                                </span>
+                            </div>
+                            <h3 class="h6 committee-box-title" id="box-title-@box.Code">@box.Title</h3>
+                            <p class="text-muted small">One Evaluation Committee account. They evaluate the same points as the other three members.</p>
+                            @if (!string.IsNullOrEmpty(box.Warning))
+                            {
+                                <p class="text-danger small" role="alert">@box.Warning</p>
+                            }
+                            <label class="form-label" for="box-@box.Code">Person</label>
+                            <select id="box-@box.Code" name="Selected[@box.Code]" class="form-select" data-committee-select>
+                                <option value="">Not assigned</option>
+                                @foreach (var option in Model.Options)
+                                {
+                                    <option value="@option.Id" selected="@(option.Id == box.SelectedUserId)">@option.FullName@(string.IsNullOrEmpty(option.Department) ? "" : " · " + option.Department)</option>
+                                }
+                            </select>
+                            @if (!string.IsNullOrEmpty(box.CurrentName))
+                            {
+                                <p class="committee-current">Saved now: <strong>@box.CurrentName</strong>@if (!string.IsNullOrEmpty(box.CurrentDepartment)) { <small> · @box.CurrentDepartment</small> }</p>
+                            }
+                        </section>
+                    </div>
+                }
+            </div>
+
+            <div class="committee-save-row">
+                <button type="submit" class="btn btn-brand"><i class="bi bi-save me-1" aria-hidden="true"></i>Save committee</button>
+                @if (Model.IsComplete)
+                {
+                    <span class="committee-message is-complete" role="status"><i class="bi bi-check-circle" aria-hidden="true"></i> The three fixed positions are complete.</span>
+                }
+                else
+                {
+                    <span class="committee-message is-incomplete" role="alert"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> <strong>The committee is not complete.</strong> Tenders cannot be published until it is.</span>
+                }
+            </div>
+
+            @if (!Model.IsComplete)
+            {
+                <ul class="committee-problems">
+                    @foreach (var problem in Model.Problems)
+                    {
+                        <li>@problem</li>
+                    }
+                </ul>
             }
-        </div>
-        <div class="d-flex flex-wrap gap-2 mt-3">
-            <button type="submit" class="btn btn-brand">Save committee</button>
-        </div>
+        </section>
     </form>
 
-    <section class="mt-5" aria-labelledby="dept-title">
-        <h2 class="h5" id="dept-title">Department Manager by department</h2>
-        <p class="text-muted">A tender takes its Department Manager from the Evaluation Committee accounts of the requesting department (the people in the boxes above are not counted). If a department has none, its tenders cannot be published. Create the account in Users with the role Evaluation Committee and that department.</p>
+    @* Department Manager by department (search and filter work in the browser only) *@
+    <section class="committee-panel mt-4" aria-labelledby="dept-title">
+        <div class="committee-panel-head">
+            <span class="committee-panel-icon" aria-hidden="true"><i class="bi bi-building"></i></span>
+            <div class="flex-grow-1">
+                <h2 class="h5" id="dept-title">Department Manager by department</h2>
+                <p class="text-muted small mb-0">A tender takes its Department Manager from the Evaluation Committee accounts of the requesting department (the people in the positions above are not counted). If a department has none, its tenders cannot be published. Create the account in Users with the role Evaluation Committee and that department.</p>
+            </div>
+        </div>
+
+        <div class="committee-filters">
+            <div class="committee-search">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <input type="search" id="departmentSearch" class="form-control" placeholder="Search department or person" aria-label="Search department or person" data-department-search />
+            </div>
+            <select id="departmentStatus" class="form-select" aria-label="Filter by status" data-department-status>
+                <option value="">All status</option>
+                <option value="ready">Ready</option>
+                <option value="not-ready">Not ready</option>
+            </select>
+        </div>
+
         <div class="table-responsive">
-            <table class="table committee-table align-middle">
-                <thead><tr><th scope="col">Department</th><th scope="col">Available accounts</th><th scope="col">People</th></tr></thead>
-                <tbody>
+            <table class="table committee-table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th scope="col">Department</th>
+                        <th scope="col">Available accounts</th>
+                        <th scope="col">People</th>
+                        <th scope="col">Status</th>
+                    </tr>
+                </thead>
+                <tbody data-department-rows>
                     @foreach (var department in Model.Departments)
                     {
-                        <tr class="@(department.Available == 0 ? "is-empty" : "")">
-                            <td>@department.Name</td>
-                            <td>@department.Available</td>
-                            <td>@(department.Available == 0 ? "None. Tenders from this department cannot be published." : department.People)</td>
+                        var isReady = department.Available > 0;
+                        <tr data-department-row data-status="@(isReady ? "ready" : "not-ready")" data-search="@((department.Name + " " + department.People).ToLowerInvariant())">
+                            <td><i class="bi bi-building me-2 text-muted" aria-hidden="true"></i>@department.Name</td>
+                            <td><i class="bi bi-person me-1 text-muted" aria-hidden="true"></i>@department.Available</td>
+                            <td class="@(isReady ? "" : "committee-none")">@(isReady ? department.People : "None. Tenders from this department cannot be published.")</td>
+                            <td>
+                                @if (isReady)
+                                {
+                                    <span class="committee-badge is-ready"><i class="bi bi-check2" aria-hidden="true"></i> Ready</span>
+                                }
+                                else
+                                {
+                                    <span class="committee-badge is-not-ready"><i class="bi bi-x-circle" aria-hidden="true"></i> Not ready</span>
+                                }
+                            </td>
                         </tr>
                     }
+                    <tr class="committee-no-match" data-department-empty hidden>
+                        <td colspan="4" class="text-center text-muted py-4">No department matches your search.</td>
+                    </tr>
                 </tbody>
             </table>
         </div>
+
+        <p class="text-muted small mt-3 mb-0">
+            <strong>Ready</strong> means the department has at least one account available for the Department Manager position.
+            A tender can be published only when this is also true <em>and</em> the three fixed positions above are complete.
+        </p>
     </section>
 </div>
 
 @section Scripts {
     <script>
-        // A person already chosen in one box cannot be chosen in another box (the server checks this again).
+        // 1) A person already chosen in one box cannot be chosen in another box (the server checks this again).
+        //    The "Assigned / Not assigned" badge of each box follows the dropdown.
         (function () {
             var selects = [].slice.call(document.querySelectorAll('[data-committee-select]'));
+
             function refresh() {
                 var taken = selects.map(function (select) { return select.value; }).filter(Boolean);
                 selects.forEach(function (select) {
                     [].forEach.call(select.options, function (option) {
                         option.disabled = !!option.value && taken.indexOf(option.value) !== -1 && select.value !== option.value;
                     });
+                    showAssigned(select);
                 });
             }
+
+            // Update the small badge in the same card as this dropdown.
+            function showAssigned(select) {
+                var badge = select.closest('.committee-box').querySelector('[data-committee-status]');
+                var assigned = select.value !== '';
+                badge.classList.toggle('is-ready', assigned);
+                badge.classList.toggle('is-not-ready', !assigned);
+                badge.querySelector('i').className = assigned ? 'bi bi-check2' : 'bi bi-x-circle';
+                badge.querySelector('span').textContent = assigned ? 'Assigned' : 'Not assigned';
+            }
+
             selects.forEach(function (select) { select.addEventListener('change', refresh); });
             refresh();
+        })();
+
+        // 2) Search and status filter for the department table. Nothing is sent to the server.
+        (function () {
+            var searchBox = document.querySelector('[data-department-search]');
+            var statusBox = document.querySelector('[data-department-status]');
+            var rows = [].slice.call(document.querySelectorAll('[data-department-row]'));
+            var emptyRow = document.querySelector('[data-department-empty]');
+
+            function filterRows() {
+                var text = searchBox.value.trim().toLowerCase();
+                var status = statusBox.value;
+                var shown = 0;
+                rows.forEach(function (row) {
+                    var matchesText = row.dataset.search.indexOf(text) !== -1;
+                    var matchesStatus = status === '' || row.dataset.status === status;
+                    row.hidden = !(matchesText && matchesStatus);
+                    if (!row.hidden) shown++;
+                });
+                emptyRow.hidden = shown !== 0;
+            }
+
+            searchBox.addEventListener('input', filterRows);
+            statusBox.addEventListener('change', filterRows);
         })();
     </script>
 }
