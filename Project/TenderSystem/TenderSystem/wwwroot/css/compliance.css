@@ -124,8 +124,9 @@
 .compliance-tender-no-results { margin: 0; padding: 1rem .8rem; color: var(--mocha-brown); text-align: center; }
 @keyframes compliancePickerIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
 
-.compliance-review-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; gap: 1rem; margin-bottom: 1.25rem; }
+.compliance-review-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 1rem; margin-bottom: 1.25rem; }
 .compliance-review-grid > .compliance-surface,.compliance-review-grid > .compliance-send-guidance { display: flex; flex-direction: column; min-width: 0; height: 100%; margin: 0; }
+.compliance-review-grid > .compliance-terms:only-child { grid-column: 1 / -1; }
 .compliance-review-grid .compliance-content-modal:not([open]) { margin-top: auto; }
 .compliance-review-grid .compliance-content-modal:not([open]) > summary { display: flex; justify-content: space-between; width: 100%; }
 .compliance-offer-list { overflow: hidden; border: 1px solid var(--warm-beige); border-radius: 1rem; background: var(--cream-white); }
@@ -629,8 +630,6 @@
 }
 
 @media (max-width: 1000px) {
-    .compliance-review-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .compliance-review-grid > .compliance-send-guidance { grid-column: 1 / -1; }
     .compliance-tender-overview {
         align-items: flex-start;
         flex-direction: column;
@@ -665,7 +664,6 @@
 
     .compliance-tender-search-picker { max-width: none; }
     .compliance-review-grid { grid-template-columns: minmax(0, 1fr); }
-    .compliance-review-grid > .compliance-send-guidance { grid-column: auto; }
     .compliance-offer-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .compliance-offer-supplier { grid-column: 1 / -1; }
     .compliance-offer-review-button { grid-column: 1 / -1; justify-self: stretch; }
