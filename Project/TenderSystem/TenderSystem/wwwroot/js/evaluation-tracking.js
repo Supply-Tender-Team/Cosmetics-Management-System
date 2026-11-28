@@ -2,18 +2,81 @@
     function positionPickerMenu(trigger, menu) {
         const rect = trigger.getBoundingClientRect();
         const below = Math.max(0, window.innerHeight - rect.bottom - 12);
-        const above = Math.max(0, rect.top - 12);
+        const headerBottom = document.querySelector('.dash-header')?.getBoundingClientRect().bottom ?? 0;
+        const above = Math.max(0, rect.top - Math.max(0, headerBottom) - 12);
         const opensUp = below < Math.min(menu.scrollHeight, 220) && above > below;
         const available = opensUp ? above : below;
         menu.classList.toggle('is-open-up', opensUp);
         menu.style.maxHeight = `${Math.max(0, Math.min(420, available - 8))}px`;
     }
 
-    const supplierPicker = document.querySelector('[data-tracking-supplier-picker]');
-    if (supplierPicker) {
+    for (const select of document.querySelectorAll('.tracking-filters select')) {
+        const label = select.labels[0];
+        if (!label || !select.options.length) continue;
+
+        const wrapper = document.createElement('div');
+        wrapper.className = 'tracking-supplier-picker';
+        wrapper.dataset.trackingSupplierPicker = '';
+        wrapper.innerHTML = `
+            <button type="button" class="form-select tracking-supplier-trigger" data-tracking-supplier-trigger
+                    aria-haspopup="listbox" aria-expanded="false">
+                <span data-tracking-supplier-current><strong></strong><small>Select or search an option</small></span>
+                <i class="bi bi-chevron-down" aria-hidden="true"></i>
+            </button>
+            <div class="tracking-supplier-menu" data-tracking-supplier-menu hidden>
+                <div class="tracking-supplier-search-box">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="search" data-tracking-supplier-search autocomplete="off" />
+                </div>
+                <div class="tracking-supplier-options" role="listbox" data-tracking-supplier-options></div>
+                <p class="tracking-supplier-no-results" role="status" data-tracking-supplier-empty hidden>No matching options.</p>
+            </div>`;
+
+        const trigger = wrapper.querySelector('[data-tracking-supplier-trigger]');
+        const current = wrapper.querySelector('[data-tracking-supplier-current]');
+        const search = wrapper.querySelector('[data-tracking-supplier-search]');
+        const list = wrapper.querySelector('[data-tracking-supplier-options]');
+        trigger.id = select.id + '-trigger';
+        label.id = select.id + '-label';
+        label.htmlFor = trigger.id;
+        current.id = select.id + '-current';
+        current.querySelector('strong').textContent = select.selectedOptions[0]?.label ?? '';
+        list.id = select.id + '-options';
+        trigger.setAttribute('aria-labelledby', label.id + ' ' + current.id);
+        trigger.setAttribute('aria-controls', list.id);
+        list.setAttribute('aria-labelledby', label.id);
+        const searchLabel = 'Search ' + label.textContent.trim().toLowerCase();
+        search.placeholder = searchLabel + '…';
+        search.setAttribute('aria-label', searchLabel);
+
+        for (const option of select.options) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.tabIndex = -1;
+            button.className = 'tracking-supplier-option';
+            button.classList.toggle('is-selected', option.selected);
+            button.setAttribute('role', 'option');
+            button.setAttribute('aria-selected', String(option.selected));
+            button.dataset.trackingSupplierOption = '';
+            button.dataset.value = option.value;
+            button.dataset.label = option.label;
+            button.dataset.search = option.label;
+            const title = document.createElement('strong');
+            title.textContent = option.label;
+            button.append(title);
+            list.append(button);
+        }
+
+        select.after(wrapper);
+        wrapper.append(select);
+        select.hidden = true;
+    }
+
+    for (const supplierPicker of document.querySelectorAll('[data-tracking-supplier-picker]')) {
         const supplierTrigger = supplierPicker.querySelector('[data-tracking-supplier-trigger]');
         const supplierCurrent = supplierPicker.querySelector('[data-tracking-supplier-current]');
-        const supplierValue = supplierPicker.querySelector('[data-tracking-supplier-value]');
+        const select = supplierPicker.querySelector('select');
+        const supplierValue = select ?? supplierPicker.querySelector('[data-tracking-supplier-value]');
         const supplierMenu = supplierPicker.querySelector('[data-tracking-supplier-menu]');
         const supplierSearch = supplierPicker.querySelector('[data-tracking-supplier-search]');
         const supplierList = supplierPicker.querySelector('[data-tracking-supplier-options]');
@@ -39,7 +102,7 @@
                 supplierPicker.classList.remove('is-open');
                 supplierTrigger.setAttribute('aria-expanded', 'false');
                 supplierMenu.style.maxHeight = '';
-                if (returnFocus) supplierTrigger.focus();
+                if (returnFocus) supplierTrigger.focus({ preventScroll: true });
             }
 
             function openSupplierMenu() {
@@ -49,7 +112,7 @@
                 supplierSearch.value = '';
                 filterSuppliers();
                 positionPickerMenu(supplierTrigger, supplierMenu);
-                supplierSearch.focus();
+                supplierSearch.focus({ preventScroll: true });
             }
 
             function selectSupplier(option) {
@@ -63,7 +126,8 @@
                 const title = document.createElement('strong');
                 title.textContent = option.dataset.label;
                 const subtitle = document.createElement('small');
-                subtitle.textContent = option.dataset.value ? 'Selected supplier' : 'Select or search a supplier name';
+                subtitle.textContent = select ? 'Select or search an option'
+                    : option.dataset.value ? 'Selected supplier' : 'Select or search a supplier name';
                 supplierCurrent.replaceChildren(title, subtitle);
                 closeSupplierMenu(true);
             }
@@ -81,9 +145,9 @@
                 if (event.key === 'ArrowDown' && shown.length) {
                     event.preventDefault();
                     shown[0].focus();
-                } else if (event.key === 'Enter' && shown.length) {
+                } else if (event.key === 'Enter') {
                     event.preventDefault();
-                    selectSupplier(shown[0]);
+                    if (shown.length) selectSupplier(shown[0]);
                 } else if (event.key === 'Escape') {
                     event.preventDefault();
                     closeSupplierMenu(true);
@@ -107,6 +171,9 @@
                     event.preventDefault();
                     closeSupplierMenu(true);
                 }
+            });
+            supplierPicker.addEventListener('focusout', event => {
+                if (event.relatedTarget && !supplierPicker.contains(event.relatedTarget)) closeSupplierMenu();
             });
             document.addEventListener('pointerdown', event => {
                 if (!supplierPicker.contains(event.target)) closeSupplierMenu();

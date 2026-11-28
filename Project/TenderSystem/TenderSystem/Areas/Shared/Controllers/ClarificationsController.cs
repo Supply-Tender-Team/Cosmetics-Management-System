@@ -45,6 +45,7 @@ public class ClarificationsController : Controller
             item.Status != Statuses.ClarificationStatus.Resolved
             && item.ClarificationMessages.OrderByDescending(message => message.SentAt)
                 .Select(message => message.SenderUserId).FirstOrDefault() != userId, cancellationToken);
+
         var waitingForReplyCount = await query.CountAsync(item =>
             item.Status != Statuses.ClarificationStatus.Resolved
             && item.ClarificationMessages.OrderByDescending(message => message.SentAt)
