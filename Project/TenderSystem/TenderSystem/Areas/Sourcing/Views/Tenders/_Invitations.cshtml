@@ -2,9 +2,7 @@
 @{
     var suppliers = (IReadOnlyList<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem>)ViewData["InvitableSuppliers"]!;
     var category = ViewData["InvitationCategory"] as string;
-    var choosingSuppliers = Context.Request.Query["chooseSuppliers"] == "true";
-    var isDraft = Model.Status == "Draft";
-    var canInvite = (Model.Status is "Draft" or "Published" or "Open") && Model.SubmissionDeadline > DateTime.UtcNow;
+    var canInvite = (Model.Status is "Published" or "Open") && Model.SubmissionDeadline > DateTime.UtcNow;
 }
 <h2 class="h5 mb-2">Invite suppliers</h2>
 
@@ -13,7 +11,6 @@
     <form asp-action="Details" method="get" class="d-flex flex-wrap align-items-end gap-2 mb-3">
         <input type="hidden" name="id" value="@Model.Id" />
         <input type="hidden" name="tab" value="invitations" />
-        <input type="hidden" name="chooseSuppliers" value="true" />
         <div>
             <label class="form-label" for="invitationCategory">Filter by category</label>
             <select id="invitationCategory" name="category" class="form-select">
@@ -24,20 +21,20 @@
                 }
             </select>
         </div>
-        <button type="submit" class="btn btn-brand">Next</button>
+        <button type="submit" class="btn btn-outline-secondary">Apply filter</button>
     </form>
 }
 @if (Model.SubmissionDeadline <= DateTime.UtcNow)
 {
     <p>The submission deadline has passed. Supplier invitations are closed.</p>
 }
-else if (canInvite && choosingSuppliers && suppliers.Count == 0)
+else if (canInvite && suppliers.Count == 0)
 {
     <p id="tenderSupplierEmpty" class="text-muted">No approved suppliers available for this category.</p>
 }
-else if (canInvite && choosingSuppliers)
+else if (canInvite)
 {
-    <form asp-action="@(isDraft ? "Publish" : "Invite")" asp-route-id="@Model.Id" method="post" id="tenderInvitationForm">
+    <form asp-action="Invite" asp-route-id="@Model.Id" method="post" id="tenderInvitationForm">
         <input type="hidden" name="category" value="@category" />
         <div class="dropdown tender-supplier-dropdown mb-3">
             <button class="btn btn-outline-secondary dropdown-toggle w-100 text-start" type="button" id="tenderSupplierPicker"
@@ -60,13 +57,25 @@ else if (canInvite && choosingSuppliers)
                 </div>
             </div>
         </div>
-        <button class="btn btn-brand" type="button" id="tenderReviewButton" disabled>Review invitations</button>
-        <section class="tender-invitation-review pt-3 mt-3" id="tenderInvitationReview" aria-labelledby="tenderReviewTitle" hidden>
-            <h3 class="h6" id="tenderReviewTitle" tabindex="-1">Review invitations</h3>
-            <ul id="tenderSelectedSuppliers"></ul>
-            <button class="btn btn-brand" type="button" id="tenderInviteButton">@(isDraft ? "Publish and send invitations" : "Send invitations")</button>
-        </section>
+        <button class="btn btn-brand" type="button" id="tenderReviewButton" aria-haspopup="dialog" disabled>Review invitations</button>
+        <dialog class="sourcing-confirm-dialog" id="confirmTenderInvitations" aria-labelledby="tenderReviewTitle">
+            <div class="sourcing-confirm-header">
+                <h2 id="tenderReviewTitle">Send invitations?</h2>
+                <button type="button" class="btn-close" data-tender-dialog-close aria-label="Close"></button>
+            </div>
+            <div class="sourcing-confirm-body">
+                <ul id="tenderSelectedSuppliers" class="tender-supplier-options mb-0"></ul>
+            </div>
+            <div class="sourcing-confirm-footer">
+                <button class="btn btn-outline-secondary" type="button" data-tender-dialog-close autofocus>Cancel</button>
+                <button class="btn btn-brand" type="submit" id="confirmInvitationSend">Send invitations</button>
+            </div>
+        </dialog>
     </form>
+}
+else if (Model.Status == "Draft")
+{
+    <p class="text-muted">Choose suppliers when you publish this draft from Overview.</p>
 }
 <hr class="my-4" />
 <div class="d-flex justify-content-between align-items-center gap-2 mb-2">

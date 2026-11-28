@@ -67,11 +67,3 @@ body:has(#confirmCommitteeSend.show) .modal-backdrop { backdrop-filter: blur(6px
     float: none;
     margin-top: .4rem;
 }
-
-#publishDraft form {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    overflow: hidden;
-}
-#publishDraft .modal-body { overflow-y: auto; }

@@ -20,7 +20,7 @@ public class RequestsController(ApplicationDbContext db, AuditService audit) : C
             .Where(request => request.Status == "Submitted" || request.Status == "Under Review")
             .LatestActivityFirst(db)
             .ToListAsync();
-        return View(requests);
+        return View("Index", requests);
     }
 
     public async Task<IActionResult> Review(int id, bool popup = false)
@@ -36,20 +36,26 @@ public class RequestsController(ApplicationDbContext db, AuditService audit) : C
             ViewData["Popup"] = true;
             return PartialView("_ReviewContent", request);
         }
-        return View(request);
+        return View("Review", request);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Decide(int id, string decision, string? note, bool popup = false)
     {
-        var newStatus = decision switch
+        string? newStatus = null;
+        if (decision == "Approve")
         {
-            "Approve" => "Approved",
-            "Return" => "Returned",
-            "Reject" => "Rejected",
-            _ => null
-        };
+            newStatus = "Approved";
+        }
+        else if (decision == "Return")
+        {
+            newStatus = "Returned";
+        }
+        else if (decision == "Reject")
+        {
+            newStatus = "Rejected";
+        }
         if (newStatus is null)
         {
             return BadRequest();

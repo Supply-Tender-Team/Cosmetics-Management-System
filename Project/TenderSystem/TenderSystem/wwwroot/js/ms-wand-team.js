@@ -43,13 +43,27 @@ initials.forEach(button => {
 });
 
 const mentors = team.querySelector('.wand-mentors');
-const mentorBurst = mentors.querySelector('.wand-mentors__burst');
+const mentorsToggle = document.getElementById('mentorsToggle');
+const mentorsPeople = document.getElementById('mentorsPeople');
 const motionToggle = mentors.querySelector('.wand-mentors__motion');
-let clearBurst;
+
+mentorsToggle.addEventListener('click', () => {
+    mentorsPeople.showModal();
+    mentorsToggle.setAttribute('aria-expanded', 'true');
+});
+mentorsPeople.addEventListener('close', () => {
+    mentorsToggle.setAttribute('aria-expanded', 'false');
+    mentorsToggle.focus();
+});
+mentorsPeople.addEventListener('click', event => {
+    if (event.target !== mentorsPeople) return;
+    const bounds = mentorsPeople.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX > bounds.right ||
+        event.clientY < bounds.top || event.clientY > bounds.bottom) mentorsPeople.close();
+});
 
 function syncMentorMotion() {
     motionToggle.hidden = reducedMotion.matches;
-    if (reducedMotion.matches) mentorBurst.replaceChildren();
 }
 
 motionToggle.addEventListener('click', () => {
@@ -59,24 +73,3 @@ motionToggle.addEventListener('click', () => {
 });
 reducedMotion.addEventListener('change', syncMentorMotion);
 syncMentorMotion();
-
-const mentorOverlay = mentors.querySelector('dialog');
-mentors.querySelector('.wand-mentors__trigger').addEventListener('click', () => {
-    mentorOverlay.showModal();
-    clearTimeout(clearBurst);
-    mentorBurst.replaceChildren();
-    if (reducedMotion.matches) return;
-
-    const burstWidth = Math.min(690, mentorOverlay.clientWidth * .5);
-    const particles = Array.from({ length: 110 }, (_, index) => {
-        const grain = document.createElement('i');
-        const angle = index * 2.39996;
-        const distance = .3 + Math.random() * .7;
-        grain.style.setProperty('--x', Math.cos(angle) * burstWidth * distance + 'px');
-        grain.style.setProperty('--y', Math.sin(angle) * 255 * distance + 'px');
-        grain.style.setProperty('--grain', 3 + Math.random() * 26 + 'px');
-        return grain;
-    });
-    mentorBurst.append(...particles);
-    clearBurst = setTimeout(() => mentorBurst.replaceChildren(), 1150);
-});
