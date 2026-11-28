@@ -51,7 +51,7 @@ public class ShowcaseSeedTests
     {
         var kit = await NewKitAsync();
         await kit.AddUserAsync("requester@lumiere.local", Roles.Requester);       // an old test account is renamed, not replaced
-        Assert.True(await DemoDataSeeder.BuildShowcaseAsync(kit.Db, kit.Users, AccountTestKit.Password, DateTime.UtcNow, DemoDataSeeder.DefaultShowcaseCast));
+        Assert.True(await DemoDataSeeder.BuildShowcaseAsync(kit.Db, kit.Users, AccountTestKit.Password, DateTime.UtcNow, DemoDataSeeder.FictionalShowcaseCast));
         return kit;
     }
 
@@ -64,7 +64,7 @@ public class ShowcaseSeedTests
     {
         using var kit = await SeededAsync();
         var tenders = await kit.Db.Tenders.CountAsync();
-        Assert.False(await DemoDataSeeder.BuildShowcaseAsync(kit.Db, kit.Users, AccountTestKit.Password, DateTime.UtcNow, DemoDataSeeder.DefaultShowcaseCast));
+        Assert.False(await DemoDataSeeder.BuildShowcaseAsync(kit.Db, kit.Users, AccountTestKit.Password, DateTime.UtcNow, DemoDataSeeder.FictionalShowcaseCast));
         Assert.Equal(tenders, await kit.Db.Tenders.CountAsync());
         Assert.Equal(11, tenders);
         Assert.Equal(16, await kit.Db.PurchaseRequisitions.CountAsync());   // 5 requests of their own + one for each tender
@@ -324,5 +324,30 @@ public class ShowcaseSeedTests
             DemoDataSeeder.BuildShowcaseAsync(kit.Db, kit.Users, AccountTestKit.Password, DateTime.UtcNow, DemoDataSeeder.ParseShowcaseCast(PeopleFile)));
         Assert.Contains("ev1@team.example", error.Message);
         Assert.Equal("Test Requester", (await kit.Users.FindByIdAsync(existing.Id))!.FullName);
+    }
+
+    [Fact]
+    public async Task The_default_team_works_as_it_is()
+    {
+        using var kit = await NewKitAsync();
+        var cast = DemoDataSeeder.DefaultShowcaseCast;
+        Assert.True(await DemoDataSeeder.BuildShowcaseAsync(kit.Db, kit.Users, AccountTestKit.Password, DateTime.UtcNow, cast));   // the department rules of the cast are checked here
+        var db = kit.Db;
+
+        // every seat has its own account with the name of the team
+        foreach (var person in cast.Requesters.Concat([cast.Officer, cast.Manager]).Concat(cast.Committee).Concat(cast.Top!))
+            Assert.Equal(person.Name, (await kit.Users.FindByEmailAsync(person.Email))!.FullName);
+        Assert.Equal(4, cast.Top!.Length);
+        Assert.Equal(cast.Requesters[0].Department, cast.Committee[0].Department);      // the Department Manager works in the requesting department
+
+        // exactly four active Top Committee accounts: the team (the demo account top@lumiere.local is switched off)
+        var topRole = await db.Roles.SingleAsync(r => r.Name == Roles.TopCommittee);
+        var active = await db.Users.Where(u => u.IsActive && db.UserRoles.Any(r => r.UserId == u.Id && r.RoleId == topRole.Id)).Select(u => u.Email!).ToListAsync();
+        Assert.Equal(cast.Top.Select(p => p.Email).Order(), active.Order());
+
+        // the supplier logins of the team are the first approved companies
+        var petra = await db.SupplierProfiles.Include(s => s.User).SingleAsync(s => s.CompanyName == "Petra Glass Works");
+        Assert.Equal(cast.SupplierEmails[0], petra.User.Email);
+        Assert.Equal(cast.SupplierEmails.Length + 4, await db.SupplierProfiles.CountAsync());   // the team's suppliers + 3 made-up approved + 1 pending
     }
 }

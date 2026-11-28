@@ -6,8 +6,8 @@ A cosmetics company, **Lumiere**, buys bottles, tubes, jars and cartons. Every s
 ## Switch it on
 
 1. In your local `.env`: `SEED_SHOWCASE=true` (Development only) and `SEED_TEST_PASSWORD=...`. That password is the password of every account of the story.
-2. **Who the people are** (optional): create `App_Data/showcase-accounts.csv` (git ignores `App_Data`, so real e-mail addresses are never committed).
-   Without that file the fictional team below is used.
+2. **Who the people are:** by default the project team itself (`DemoDataSeeder.ShowcaseTeam.cs`: one account per seat, so every teammate signs in with
+   their own e-mail). To use other people without touching the code, create `App_Data/showcase-accounts.csv` (git ignores `App_Data`): it replaces the team.
 3. Start the project. The story is added once (marker: one audit row `DemoShowcaseSeeded`) and is never changed or repeated on the next start.
    If something cannot be created (for example an e-mail already exists with another role) nothing is saved and the log says why. The application still starts.
 4. Start again from nothing: run `clear-data-keep-admin.sql`, then start the project with the same setting.
@@ -16,7 +16,7 @@ The code is `DemoDataSeeder.Showcase.cs` (it only adds data, it changes no scree
 Demo accounts are marked "setup done", so none of them asks for the fingerprint or face setup (the supplier that waits for approval is not marked:
 it does the setup after the Admin approves it, like a real supplier).
 
-### The people file
+### The people file (optional: only to replace the team)
 
 ```
 FullName,Email,Role,Department,JobTitle
@@ -33,25 +33,26 @@ Some Name,name@example.com,Requester,IT,Planner
 - With four `TopCommittee` people, the old demo Top Committee accounts (`@lumiere.local`, `@demo.local`) are **switched off** (not deleted), because the
   Top Committee screens need exactly four active members. The first `TopCommittee` person is the one who casts the last vote in the story.
 - The first `Supplier` e-mails become the first three companies below (Petra, Amman Pack, Jordan Valley). The other companies use made-up addresses and are background.
+- With the default team the same happens: four Top Committee people, so the old demo Top Committee accounts are switched off.
 
 ## Who plays what
 
-| Part in the story | Fictional team (no file) | With the people file |
+| Part in the story | Default team (`DemoDataSeeder.ShowcaseTeam.cs`) | Made-up team (used by the tests) |
 |---|---|---|
-| Requester (all requests) | Lina Haddad (+ Khaled Mansour for Marketing) | the first `Requester` |
-| Sourcing Officer | Omar Khalil | the `SourcingOfficer` |
-| Sourcing Manager | Samer Odeh | the `SourcingManager` |
-| Committee 1: Department Manager | Tariq Barakat | 1st `EvaluationCommittee` |
-| Committee 2: Department Financial Officer | Dina Abu-Khalil | 2nd `EvaluationCommittee` |
-| Committee 3: Sourcing Department Representative | Maha Qasem | 3rd `EvaluationCommittee` |
-| Committee 4: Financial Manager (**the member with a step left**) | Rami Shawabkeh | 4th `EvaluationCommittee` |
-| Top Committee 1 (**casts the last vote**) | Hassan Al-Qudah (`top@lumiere.local`) | 1st `TopCommittee` |
-| Top Committee 2, 3, 4 | Nadia Farouk, Walid Jaber, Sahar Mubarak | 2nd, 3rd, 4th `TopCommittee` |
+| Requester (all requests) | Dana Dep #1 (IT) | Lina Haddad (+ Khaled Mansour) |
+| Sourcing Officer | Nada SF | Omar Khalil |
+| Sourcing Manager | Dana SM | Samer Odeh |
+| Committee 1: Department Manager | Abdallah EV #1 (IT) | Tariq Barakat |
+| Committee 2: Department Financial Officer | sara EV #2 | Dina Abu-Khalil |
+| Committee 3: Sourcing Department Representative | Deyaa EV #3 | Maha Qasem |
+| Committee 4: Financial Manager (**the member with a step left**) | Marwa EV #4 | Rami Shawabkeh |
+| Top Committee 1 (**casts the last vote**) | Wadea TopComm #1 | Hassan Al-Qudah |
+| Top Committee 2, 3, 4 | Wadea TopComm #2, Abdallah TopComm #3, Deyaa TopComm #4 | Nadia Farouk, Walid Jaber, Sahar Mubarak |
 | Admin | the existing admin account | the existing admin account |
 
 Suppliers (all approved unless marked): **Petra Glass Works** (the main supplier actor), **Amman Pack Solutions**, **Jordan Valley Closures**,
 Zarqa Plastics Industries, Aqaba Carton & Print, Levant Label House, and **Gulf Aroma Ingredients** (Pending: waits for the Admin).
-Fictional team e-mails: `ziad@petraglass.example`, `rania@ammanpack.example`, `mahmoud@jvclosures.example`, and so on (the contact people are made up).
+The first three companies are the logins of the team's three supplier e-mails (the contact people shown on the company pages are made up); the other companies use made-up addresses and are background.
 
 ## The one step of each part
 
