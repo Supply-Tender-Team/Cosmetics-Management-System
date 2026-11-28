@@ -8,6 +8,7 @@ public partial class ReportQueryService
 {
     private IQueryable<ReportRecordViewModel> ApplyTreeFilters(IQueryable<ReportRecordViewModel> query, ReportPageViewModel page, string? skip = null)
     {
+        // Values inside one multi-selection are OR; different filter categories combine as AND.
         var f = page.Filter;
         var option = page.Selected!;
         if (skip != "status")
@@ -30,6 +31,7 @@ public partial class ReportQueryService
             if (f.TenderNumbers.Count > 0) query = query.Where(r => f.TenderNumbers.Contains(r.TenderNumber));
             else if (!string.IsNullOrEmpty(f.TenderNumber)) query = query.Where(r => r.TenderNumber.Contains(f.TenderNumber));
         }
+        // Dates include the entire To day: use midnight of the next day as an exclusive upper bound.
         if (f.From.HasValue) { var from = f.From.Value.Date; query = query.Where(r => r.OccurredAt >= from); }
         if (f.To.HasValue) { var until = f.To.Value.Date.AddDays(1); query = query.Where(r => r.OccurredAt < until); }
         if (!string.IsNullOrEmpty(f.Search)) query = query.Where(r => r.Reference.Contains(f.Search) || r.Title.Contains(f.Search) || r.Detail.Contains(f.Search));
@@ -39,6 +41,7 @@ public partial class ReportQueryService
     private async Task LoadTreeChoicesAsync(ReportPageViewModel page, IQueryable<ReportRecordViewModel> scoped, CancellationToken ct)
     {
         // Every facet starts from CreateQuery's role/owner scope. Never use a global directory.
+        // For each choice list, apply other filters but skip its own category so alternative selections remain available.
         page.Statuses = await ApplyTreeFilters(scoped, page, "status").Select(r => r.Status).Distinct().OrderBy(s => s).ToListAsync(ct);
         if (page.Selected!.HasDepartment)
             page.Departments = (await ApplyTreeFilters(scoped, page, "department").Where(r => r.DepartmentId != null)
