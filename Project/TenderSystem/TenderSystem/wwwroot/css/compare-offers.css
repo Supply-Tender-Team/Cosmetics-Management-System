@@ -1030,3 +1030,13 @@
 .compare-item-table th,.compare-item-table td{vertical-align:middle;text-align:center}
 .compare-item-table th:first-child,.compare-item-table td:last-child{text-align:left}
 .compare-item-table th:first-child small{display:block;margin-top:.25rem;color:var(--mocha-brown);font-size:.72rem;font-weight:400;line-height:1.45}
+
+/* Keep an open picker above the next card and allow names to wrap. */
+.compare-filter-panel:has(.compare-tender-picker.is-open) { position: relative; z-index: 19; }
+.compare-filter-grid:has(.compare-tender-picker.is-open) { position: relative; z-index: 2; }
+.compare-tender-picker.is-open { z-index: 5; }
+.compare-select-picker select[hidden] { display: none; }
+.compare-offers-page .compare-tender-trigger { background-image: none; }
+.compare-offers-page .compare-tender-trigger > span { overflow-wrap: anywhere; }
+.compare-offers-page .compare-tender-current-title { white-space: normal; }
+.compare-offers-page .compare-tender-search { background: var(--cream-white); }

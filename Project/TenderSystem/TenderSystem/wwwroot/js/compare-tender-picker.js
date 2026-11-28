@@ -1,11 +1,80 @@
 (() => {
+    // Use the same searchable menu for every filter, keeping the select as the submitted field.
+    const selects = document.querySelectorAll('.compare-offers-page .compare-filter-panel select');
+
+    for (const select of selects) {
+        const label = select.labels[0];
+        if (!label || select.options.length === 0) continue;
+
+        const picker = document.createElement('div');
+        picker.className = 'compare-tender-picker compare-select-picker';
+        picker.dataset.tenderPicker = '';
+        picker.innerHTML = `
+            <button type="button" class="form-select compare-tender-trigger" data-tender-trigger
+                    aria-haspopup="listbox" aria-expanded="false">
+                <span data-tender-current></span>
+                <i class="bi bi-chevron-down" aria-hidden="true"></i>
+            </button>
+            <div class="compare-tender-menu" data-tender-menu hidden>
+                <div class="compare-tender-search-wrap">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="search" class="compare-tender-search" autocomplete="off" data-tender-search />
+                </div>
+                <div class="compare-tender-options" role="listbox" data-tender-options></div>
+                <p class="compare-tender-no-results" role="status" data-tender-empty hidden>No matching options.</p>
+            </div>`;
+
+        const trigger = picker.querySelector('[data-tender-trigger]');
+        const current = picker.querySelector('[data-tender-current]');
+        const search = picker.querySelector('[data-tender-search]');
+        const list = picker.querySelector('[data-tender-options]');
+        const labelText = label.textContent.trim();
+
+        trigger.id = select.id + '-picker';
+        label.id = select.id + '-label';
+        label.htmlFor = trigger.id;
+        current.id = select.id + '-current';
+        current.textContent = select.selectedOptions[0]?.label ?? '';
+        list.id = select.id + '-options';
+        trigger.setAttribute('aria-controls', list.id);
+        trigger.setAttribute('aria-labelledby', label.id + ' ' + current.id);
+        list.setAttribute('aria-labelledby', label.id);
+        search.setAttribute('aria-label', 'Search ' + labelText.toLowerCase());
+        search.placeholder = 'Search ' + labelText.toLowerCase() + '…';
+
+        for (const option of select.options) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'compare-tender-option';
+            button.tabIndex = -1;
+            button.setAttribute('role', 'option');
+            button.setAttribute('aria-selected', String(option.selected));
+            button.classList.toggle('is-selected', option.selected);
+            button.dataset.tenderOption = '';
+            button.dataset.value = option.value;
+            button.dataset.search = option.label;
+            const name = document.createElement('span');
+            name.className = 'compare-tender-option-main';
+            const text = document.createElement('span');
+            text.textContent = option.label;
+            name.append(text);
+            button.append(name);
+            list.append(button);
+        }
+
+        select.after(picker);
+        picker.append(select);
+        select.hidden = true;
+    }
+
     const pickers = document.querySelectorAll('[data-tender-picker]');
 
     for (const picker of pickers) {
         const form = picker.closest('form');
         const trigger = picker.querySelector('[data-tender-trigger]');
         const current = picker.querySelector('[data-tender-current]');
-        const value = picker.querySelector('[data-tender-value]');
+        const select = picker.querySelector('select');
+        const value = select ?? picker.querySelector('[data-tender-value]');
         const menu = picker.querySelector('[data-tender-menu]');
         const search = picker.querySelector('[data-tender-search]');
         const list = picker.querySelector('[data-tender-options]');
@@ -31,7 +100,8 @@
             const edgeGap = 12;
             const menuGap = 8;
             const below = Math.max(0, window.innerHeight - rect.bottom - edgeGap);
-            const above = Math.max(0, rect.top - edgeGap);
+            const headerBottom = document.querySelector('.dash-header')?.getBoundingClientRect().bottom ?? 0;
+            const above = Math.max(0, rect.top - Math.max(0, headerBottom) - edgeGap);
             const opensUp = below < 220 && above > below;
             const available = opensUp ? above : below;
             menu.classList.toggle('is-open-up', opensUp);
@@ -46,7 +116,7 @@
             search.value = '';
             updateOptions();
             positionMenu();
-            search.focus();
+            search.focus({ preventScroll: true });
         }
 
         function closeMenu(returnFocus = false) {
@@ -55,15 +125,23 @@
             picker.classList.remove('is-open');
             trigger.setAttribute('aria-expanded', 'false');
             menu.style.maxHeight = '';
-            if (returnFocus) trigger.focus();
+            if (returnFocus) trigger.focus({ preventScroll: true });
         }
 
         function selectOption(option) {
             value.value = option.dataset.value;
+            search.setCustomValidity('');
             for (const item of options) {
                 const isSelected = item === option;
                 item.classList.toggle('is-selected', isSelected);
                 item.setAttribute('aria-selected', String(isSelected));
+            }
+
+            if (select) {
+                current.textContent = select.selectedOptions[0]?.label ?? '';
+                select.dispatchEvent(new Event('change', { bubbles: true }));
+                closeMenu(true);
+                return;
             }
 
             const title = document.createElement('span');
@@ -87,7 +165,10 @@
         search.addEventListener('input', () => updateOptions(search.value));
         search.addEventListener('keydown', event => {
             const shown = getVisibleOptions();
-            if (event.key === 'ArrowDown' && shown.length) {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                if (shown.length) selectOption(shown[0]);
+            } else if (event.key === 'ArrowDown' && shown.length) {
                 event.preventDefault();
                 shown[0].focus();
             } else if (event.key === 'ArrowUp' && shown.length) {
@@ -132,6 +213,11 @@
             if (!menu.hidden) positionMenu();
         }, true);
 
+        picker.addEventListener('focusout', event => {
+            if (event.relatedTarget && !picker.contains(event.relatedTarget)) closeMenu();
+        });
+
+        if (select) continue;
         form.addEventListener('submit', event => {
             if (value.value) return;
             event.preventDefault();
@@ -141,117 +227,4 @@
             search.addEventListener('input', () => search.setCustomValidity(''), { once: true });
         });
     }
-
-    const supplierPicker = document.querySelector('[data-sourcing-supplier-picker]');
-    if (!supplierPicker) return;
-
-    const supplierTrigger = supplierPicker.querySelector('[data-sourcing-supplier-trigger]');
-    const supplierCurrent = supplierPicker.querySelector('[data-sourcing-supplier-current]');
-    const supplierValue = supplierPicker.querySelector('[data-sourcing-supplier-value]');
-    const supplierMenu = supplierPicker.querySelector('[data-sourcing-supplier-menu]');
-    const supplierSearch = supplierPicker.querySelector('[data-sourcing-supplier-search]');
-    const supplierList = supplierPicker.querySelector('[data-sourcing-supplier-options]');
-    const supplierEmpty = supplierPicker.querySelector('[data-sourcing-supplier-empty]');
-    const supplierOptions = Array.from(supplierPicker.querySelectorAll('[data-sourcing-supplier-option]'));
-
-    if (!supplierTrigger || !supplierCurrent || !supplierValue || !supplierMenu || !supplierSearch || !supplierList) return;
-
-    function getVisibleSupplierOptions() {
-        return supplierOptions.filter(option => !option.hidden);
-    }
-
-    function filterSuppliers(query = '') {
-        const term = query.trim().toLocaleLowerCase();
-        for (const option of supplierOptions) {
-            option.hidden = !option.dataset.search.toLocaleLowerCase().includes(term);
-        }
-        if (supplierEmpty) supplierEmpty.hidden = getVisibleSupplierOptions().length > 0;
-    }
-
-    function positionSupplierMenu() {
-        const rect = supplierTrigger.getBoundingClientRect();
-        const below = Math.max(0, window.innerHeight - rect.bottom - 12);
-        const above = Math.max(0, rect.top - 12);
-        const opensUp = below < Math.min(supplierMenu.scrollHeight, 220) && above > below;
-        const available = opensUp ? above : below;
-        supplierMenu.classList.toggle('is-open-up', opensUp);
-        supplierMenu.style.maxHeight = `${Math.max(0, Math.min(420, available - 8))}px`;
-    }
-
-    function closeSupplierMenu(returnFocus = false) {
-        supplierMenu.hidden = true;
-        supplierMenu.classList.remove('is-open-up');
-        supplierPicker.classList.remove('is-open');
-        supplierTrigger.setAttribute('aria-expanded', 'false');
-        supplierMenu.style.maxHeight = '';
-        if (returnFocus) supplierTrigger.focus();
-    }
-
-    function openSupplierMenu() {
-        supplierMenu.hidden = false;
-        supplierPicker.classList.add('is-open');
-        supplierTrigger.setAttribute('aria-expanded', 'true');
-        supplierSearch.value = '';
-        filterSuppliers();
-        positionSupplierMenu();
-        supplierSearch.focus();
-    }
-
-    function selectSupplier(option) {
-        supplierValue.value = option.dataset.value;
-        supplierCurrent.textContent = option.dataset.label;
-        for (const item of supplierOptions) {
-            const selected = item === option;
-            item.classList.toggle('is-selected', selected);
-            item.setAttribute('aria-selected', String(selected));
-        }
-        closeSupplierMenu(true);
-    }
-
-    supplierTrigger.addEventListener('click', () => supplierMenu.hidden ? openSupplierMenu() : closeSupplierMenu());
-    supplierTrigger.addEventListener('keydown', event => {
-        if (['ArrowDown', 'Enter', ' '].includes(event.key)) {
-            event.preventDefault();
-            if (supplierMenu.hidden) openSupplierMenu();
-        }
-    });
-    supplierSearch.addEventListener('input', () => filterSuppliers(supplierSearch.value));
-    supplierSearch.addEventListener('keydown', event => {
-        const shown = getVisibleSupplierOptions();
-        if (event.key === 'ArrowDown' && shown.length) {
-            event.preventDefault();
-            shown[0].focus();
-        } else if (event.key === 'Escape') {
-            event.preventDefault();
-            closeSupplierMenu(true);
-        }
-    });
-    for (const option of supplierOptions) option.addEventListener('click', () => selectSupplier(option));
-    supplierList.addEventListener('keydown', event => {
-        const shown = getVisibleSupplierOptions();
-        const index = shown.indexOf(document.activeElement);
-        if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && shown.length) {
-            event.preventDefault();
-            const step = event.key === 'ArrowDown' ? 1 : -1;
-            shown[(index + step + shown.length) % shown.length].focus();
-        } else if (event.key === 'Home' && shown.length) {
-            event.preventDefault();
-            shown[0].focus();
-        } else if (event.key === 'End' && shown.length) {
-            event.preventDefault();
-            shown[shown.length - 1].focus();
-        } else if (event.key === 'Escape') {
-            event.preventDefault();
-            closeSupplierMenu(true);
-        }
-    });
-    document.addEventListener('pointerdown', event => {
-        if (!supplierPicker.contains(event.target)) closeSupplierMenu();
-    });
-    window.addEventListener('resize', () => {
-        if (!supplierMenu.hidden) positionSupplierMenu();
-    });
-    window.addEventListener('scroll', () => {
-        if (!supplierMenu.hidden) positionSupplierMenu();
-    }, true);
 })();

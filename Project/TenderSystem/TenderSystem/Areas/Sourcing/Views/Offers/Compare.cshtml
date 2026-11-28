@@ -210,7 +210,7 @@
                 </div>
             </section>
 
-            <section class="compare-panel" aria-labelledby="filter-heading">
+            <section class="compare-panel compare-filter-panel" aria-labelledby="filter-heading">
                 <div class="compare-panel-heading">
                     <div><span class="compare-step">03</span><h2 id="filter-heading">Filter and sort offers</h2></div>
                     <p>Filters combine and keep the selected tender.</p>
@@ -227,38 +227,15 @@
                 <form method="get" asp-area="Sourcing" asp-controller="Offers" asp-action="Compare" class="compare-filter-form">
                     <input type="hidden" name="tenderId" value="@Model.SelectedTenderId" />
                     <div class="compare-primary-filters">
-                        <div class="compare-tender-picker" data-sourcing-supplier-picker>
-                            <span id="Filters_SupplierName-label" class="form-label">Supplier</span>
-                            <input asp-for="Filters.SupplierName" type="hidden" data-sourcing-supplier-value />
-                            <button type="button" class="form-select compare-tender-trigger" data-sourcing-supplier-trigger
-                                    aria-labelledby="Filters_SupplierName-label" aria-haspopup="listbox" aria-expanded="false" aria-controls="compare-supplier-options">
-                                <span data-sourcing-supplier-current>@(string.IsNullOrWhiteSpace(Model.Filters.SupplierName) ? "All suppliers" : Model.Filters.SupplierName)</span>
-                                <i class="bi bi-chevron-down" aria-hidden="true"></i>
-                            </button>
-                            <div class="compare-tender-menu" data-sourcing-supplier-menu hidden>
-                                <div class="compare-tender-search-wrap">
-                                        <i class="bi bi-search" aria-hidden="true"></i>
-                                        <input type="search" class="compare-tender-search" placeholder="Type a supplier name…" aria-label="Search suppliers"
-                                               data-sourcing-supplier-search autocomplete="off" />
-                                </div>
-                                <div id="compare-supplier-options" role="listbox" aria-label="Supplier choices" data-sourcing-supplier-options>
-                                    <button type="button" class="compare-tender-option @(string.IsNullOrWhiteSpace(Model.Filters.SupplierName) ? "is-selected" : "")"
-                                            role="option" aria-selected="@string.IsNullOrWhiteSpace(Model.Filters.SupplierName).ToString().ToLowerInvariant()" tabindex="-1"
-                                            data-sourcing-supplier-option data-value="" data-label="All suppliers" data-search="all suppliers">
-                                        <span class="compare-tender-option-main"><span>All suppliers</span></span>
-                                    </button>
-                                    @foreach (var supplier in Model.AvailableSuppliers)
-                                    {
-                                        var supplierSelected = string.Equals(Model.Filters.SupplierName, supplier, StringComparison.OrdinalIgnoreCase);
-                                        <button type="button" class="compare-tender-option @(supplierSelected ? "is-selected" : "")"
-                                                role="option" aria-selected="@supplierSelected.ToString().ToLowerInvariant()" tabindex="-1"
-                                                data-sourcing-supplier-option data-value="@supplier" data-label="@supplier" data-search="@supplier">
-                                            <span class="compare-tender-option-main"><span>@supplier</span></span>
-                                        </button>
-                                    }
-                                    <p class="compare-tender-no-results" data-sourcing-supplier-empty hidden>No suppliers match your search.</p>
-                                </div>
-                            </div>
+                        <div>
+                            <label asp-for="Filters.SupplierName" class="form-label">Supplier</label>
+                            <select asp-for="Filters.SupplierName" class="form-select">
+                                <option value="">All suppliers</option>
+                                @foreach (var supplier in Model.AvailableSuppliers)
+                                {
+                                    <option value="@supplier">@supplier</option>
+                                }
+                            </select>
                         </div>
                         <div>
                             <label asp-for="Filters.BidStatus" class="form-label">Offer status</label>
