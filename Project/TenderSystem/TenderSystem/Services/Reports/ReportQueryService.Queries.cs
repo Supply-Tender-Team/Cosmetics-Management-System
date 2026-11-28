@@ -7,6 +7,7 @@ namespace TenderSystem.Services.Reports;
 public partial class ReportQueryService
 {
     // Each branch establishes ownership before any filter, count or export is applied.
+    // Return a SQL query shaped as common report rows; execution happens later in ReadAsync.
     private IQueryable<ReportRecordViewModel> CreateQuery(string type, string userId, ReportFilterViewModel? filter = null)
     {
         if (type.StartsWith("admin-", StringComparison.Ordinal)) return CreateAdminQuery(type, filter);
@@ -46,6 +47,7 @@ public partial class ReportQueryService
                     .Select(g => new ReportRecordViewModel { RecordId = g.Key.Method + g.Key.Day.ToString() + g.Key.Success.ToString(),
                         Reference = g.Key.Method, Title = "Sign-in attempts", Detail = g.Count().ToString() + " attempt(s)",
                         Status = g.Key.Success ? "Succeeded" : "Failed", OccurredAt = g.Key.Day });
+            // Requests: requester sees own records; Sourcing excludes private drafts and unsubmitted requests.
             case "my-requests":
             case "received-requests":
                 var requests = _db.PurchaseRequisitions.AsNoTracking();
@@ -56,12 +58,14 @@ public partial class ReportQueryService
                     DepartmentId = r.DepartmentId, Department = r.Department.Name,
                     TenderNumber = _db.Tenders.Where(t => t.RequisitionId == r.Id && t.Status != Statuses.TenderStatus.Draft).OrderByDescending(t => t.CreatedAt).Select(t => t.TenderNumber).FirstOrDefault() ?? "",
                     Detail = r.Priority + " / " + (_db.Tenders.Where(t => t.RequisitionId == r.Id && t.Status != Statuses.TenderStatus.Draft).OrderByDescending(t => t.CreatedAt).Select(t => t.Status).FirstOrDefault() ?? "No published tender") });
+            // Tender register counts invitations and submitted non-draft offers per published tender.
             case "tenders":
                 return _db.Tenders.AsNoTracking().Where(t => t.Status != Statuses.TenderStatus.Draft && t.PublishDate != null)
                     .Select(t => new ReportRecordViewModel { RecordId = t.Id.ToString(), Reference = t.TenderNumber, TenderNumber = t.TenderNumber,
                         Title = t.Title, Detail = "", Status = t.Status, OccurredAt = t.CreatedAt, SecondaryDate = t.SubmissionDeadline,
                         DepartmentId = t.Requisition.DepartmentId, Department = t.Requisition.Department.Name,
                         Count = t.Invitations.Count(), SecondCount = t.Bids.Count(b => b.Status != Statuses.BidStatus.Draft && b.SubmittedAt != null) });
+            // Offer register joins supplier, tender, department and the latest compliance result through navigation properties.
             case "offers":
                 return _db.Bids.AsNoTracking().Where(b => b.Status != Statuses.BidStatus.Draft && b.SubmittedAt != null && b.Tender.Status != Statuses.TenderStatus.Draft)
                     .Select(b => new ReportRecordViewModel { RecordId = b.Id.ToString(), Reference = "Offer #" + b.Id, Title = b.SupplierProfile.CompanyName,
@@ -69,6 +73,7 @@ public partial class ReportQueryService
                         SupplierId = b.SupplierProfileId, Supplier = b.SupplierProfile.CompanyName, Status = b.Status,
                         OccurredAt = b.SubmittedAt, Amount = b.TotalPrice, Currency = b.Currency,
                         Detail = b.ComplianceChecks.OrderByDescending(c => c.CheckedAt).ThenByDescending(c => c.Id).Select(c => c.Result).FirstOrDefault() ?? "Not reviewed" });
+            // Progress counts member-offer confirmations: required = eligible bids * 4, not just four people.
             case "evaluation":
             case "assigned-evaluation":
                 var tenders = _db.Tenders.AsNoTracking().Where(t => t.Status != Statuses.TenderStatus.Draft && t.PublishDate != null);
@@ -87,6 +92,7 @@ public partial class ReportQueryService
                     .Select(r => new ReportRecordViewModel { RecordId = r.Id.ToString(), Reference = r.Tender.TenderNumber, TenderNumber = r.Tender.TenderNumber,
                         Title = r.Tender.Title, Detail = r.Tender.Requisition.RequestNumber + " / " + r.PreparedByUser.FullName,
                         Status = r.Status, OccurredAt = r.SubmittedAt, DepartmentId = r.Tender.Requisition.DepartmentId, Department = r.Tender.Requisition.Department.Name });
+            // Personal decision histories are restricted by DecidedByUserId and the approval level.
             case "manager-decisions":
             case "committee-decisions":
                 var level = type == "manager-decisions" ? Statuses.ApprovalLevel.Manager : Statuses.ApprovalLevel.TopCommittee;
@@ -106,6 +112,7 @@ public partial class ReportQueryService
                         DepartmentId = t.Requisition.DepartmentId, Department = t.Requisition.Department.Name,
                         Amount = t.Bids.Where(b => b.SupplierProfileId == t.AwardedSupplierId && b.Status != Statuses.BidStatus.Draft).OrderByDescending(b => b.SubmittedAt).Select(b => (decimal?)b.TotalPrice).FirstOrDefault(),
                         Currency = t.Bids.Where(b => b.SupplierProfileId == t.AwardedSupplierId && b.Status != Statuses.BidStatus.Draft).OrderByDescending(b => b.SubmittedAt).Select(b => b.Currency).FirstOrDefault() ?? "Unspecified" });
+            // Company isolation is part of the base query, so filters and exports cannot expand it.
             case "my-offers":
                 return _db.Bids.AsNoTracking().Where(b => b.SupplierProfile.UserId == userId)
                     .Select(b => new ReportRecordViewModel { RecordId = b.Id.ToString(), Reference = "Offer #" + b.Id, Title = b.Tender.Title,

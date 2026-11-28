@@ -24,7 +24,16 @@ public class ReportsController : Controller
 
     public ReportsController(ReportQueryService reports, ReportExcelWriter excel, AuditService audit,
         ReportPdfWriter pdf, IWebHostEnvironment environment, AiReportService aiReport, AiReportPdfWriter aiPdf, AiReportSnapshotStore aiSnapshots)
-    { _reports = reports; _excel = excel; _audit = audit; _pdf = pdf; _environment = environment; _aiReport = aiReport; _aiPdf = aiPdf; _aiSnapshots = aiSnapshots; }
+    {
+        _reports = reports;
+        _excel = excel;
+        _audit = audit;
+        _pdf = pdf;
+        _environment = environment;
+        _aiReport = aiReport;
+        _aiPdf = aiPdf;
+        _aiSnapshots = aiSnapshots;
+    }
 
     [HttpGet, Authorize(Roles = TenderSystem.Infrastructure.Roles.Admin)]
     public async Task<IActionResult> ContractDocument(int id, [FromServices] TenderSystem.Data.ApplicationDbContext db,
@@ -45,6 +54,7 @@ public class ReportsController : Controller
     }
 
     [HttpGet]
+    // Reports page: bind URL filters, load the authorized report, and return Views/Reports/Index.cshtml.
     public async Task<IActionResult> Index([FromQuery] ReportFilterViewModel filter, CancellationToken ct)
     {
         var page = await LoadAsync(filter, false, ct);
@@ -132,6 +142,7 @@ public class ReportsController : Controller
     }
 
     [HttpGet]
+    // Refresh related filter choices through the same permission checks as the results page.
     public async Task<IActionResult> FilterOptions([FromQuery] ReportFilterViewModel filter, CancellationToken ct)
     {
         var page = await LoadAsync(filter, false, ct);
@@ -141,12 +152,14 @@ public class ReportsController : Controller
     }
 
     [HttpGet]
+    // Export repeats the authorized query with all matching rows, not only the visible page.
     public async Task<IActionResult> Export([FromQuery] ReportFilterViewModel filter, string format = "xlsx", CancellationToken ct = default)
     {
         if (format != "xlsx" && format != "pdf") return BadRequest("Choose Excel or PDF export.");
         var page = await LoadAsync(filter, true, ct);
         if (page == null) return Forbid();
         if (page.Error != null || page.Selected == null) return BadRequest(page.Error ?? "Choose an available report.");
+        // Choose a file writer after validating the report; record the export in Audit.
         if (format == "pdf")
         {
             var pdf = await _pdf.WriteAsync(page, _environment.WebRootPath, ct);
@@ -159,6 +172,7 @@ public class ReportsController : Controller
     }
 
     [HttpGet]
+    // Print loads the full filtered result and uses a print view; it does not call an AI service.
     public async Task<IActionResult> Print([FromQuery] ReportFilterViewModel filter, CancellationToken ct)
     {
         var page = await LoadAsync(filter, true, ct);
@@ -171,10 +185,12 @@ public class ReportsController : Controller
 
     private async Task<ReportPageViewModel?> LoadAsync(ReportFilterViewModel filter, bool export, CancellationToken ct)
     {
+        // Shared gate for Index, filter choices, print and export: require identity and an allowed report type.
         if (User.Identity?.IsAuthenticated != true || string.IsNullOrEmpty(User.FindFirstValue(ClaimTypes.NameIdentifier))) return null;
         if (!string.IsNullOrEmpty(filter.Type) && !_reports.GetOptions(User).Any(o => o.Key == filter.Type)) return null;
         if (!ModelState.IsValid)
             return new ReportPageViewModel { Filter = filter, Options = _reports.GetOptions(User), Error = "Check the dates and filter values, then try again." };
+        // Delegate data queries, filtering, totals and paging to ReportQueryService.
         return await _reports.ReadAsync(User, filter, export, ct);
     }
 }
