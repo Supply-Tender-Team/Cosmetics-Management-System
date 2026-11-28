@@ -10,6 +10,7 @@ public class ReportTable
 
     public static ReportTable Create(ReportPageViewModel page, bool includeDetails = false)
     {
+        // Convert report rows into consistent column headers/cells shared by the screen and file writers.
         var table = new ReportTable();
         if (page.Selected == null) return table;
         var delivery = page.Selected.Key == "admin-award-notices";
@@ -29,6 +30,7 @@ public class ReportTable
         if (page.Selected.HasAmount && page.Selected.HasCurrency) table.Headers.Add("Currency");
         }
         if (includeDetails) table.Headers.Add("Additional details");
+        // Keep table rows in the same order as page.Rows; optional export details become an additional column.
         foreach (var row in page.Rows)
         {
             var reference = row.Reference;
