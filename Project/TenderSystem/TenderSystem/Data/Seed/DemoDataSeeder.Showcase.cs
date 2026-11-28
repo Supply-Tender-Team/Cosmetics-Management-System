@@ -20,8 +20,8 @@ namespace TenderSystem.Data.Seed;
 ///   a draft tender to publish, invitations to accept, an offer to submit, offers to check, offers to send to the committee,
 ///   an evaluation that lacks one member, a vote that lacks one vote, a report to send to the Manager, a report for the Manager to approve,
 ///   a Top Committee that lacks one vote, a finished award, and a supplier registration for the Admin to approve.
-/// WHO the people are: App_Data/showcase-accounts.csv (git ignores it, so real e-mail addresses are never committed). Without that file
-/// the fictional team (DefaultShowcaseCast) is used. How to use it: SEED_SHOWCASE=true in .env (Development only). It adds data once
+/// WHO the people are: the project team (DefaultShowcaseCast, in DemoDataSeeder.ShowcaseTeam.cs). A file App_Data/showcase-accounts.csv
+/// (git ignores App_Data) replaces them without touching the code; FictionalShowcaseCast is a made-up team used by the tests. How to use it: SEED_SHOWCASE=true in .env (Development only). It adds data once
 /// (marker: one audit row) and never changes anything afterwards. The story is described in Data/Seed/SHOWCASE-STORY.md.
 /// </summary>
 public static partial class DemoDataSeeder
@@ -41,8 +41,8 @@ public static partial class DemoDataSeeder
     public sealed record ShowcaseCast(ShowcasePerson[] Requesters, ShowcasePerson Officer, ShowcasePerson Manager, ShowcasePerson[] Committee,
         ShowcasePerson[]? Top, string[] SupplierEmails);
 
-    /// <summary>The fictional team: the old test accounts keep their e-mail and password and only get a real name.</summary>
-    public static ShowcaseCast DefaultShowcaseCast { get; } = new(
+    /// <summary>A made-up team (the old test accounts keep their e-mail and password and only get a real name). Used by the tests; no real addresses.</summary>
+    public static ShowcaseCast FictionalShowcaseCast { get; } = new(
         Requesters:
         [
             new("requester@lumiere.local", "Lina Haddad", "Packaging", "Packaging Planner"),
@@ -128,7 +128,7 @@ public static partial class DemoDataSeeder
             await using var transaction = await db.Database.BeginTransactionAsync();   // all or nothing
             var created = await BuildShowcaseAsync(db, users, password, DateTime.UtcNow, cast);
             await transaction.CommitAsync();
-            if (created) log.LogInformation("Showcase data created ({Source}). See Data/Seed/SHOWCASE-STORY.md for who does what.", File.Exists(peopleFile) ? "people from App_Data/showcase-accounts.csv" : "the fictional team");
+            if (created) log.LogInformation("Showcase data created ({Source}). See Data/Seed/SHOWCASE-STORY.md for who does what.", File.Exists(peopleFile) ? "people from App_Data/showcase-accounts.csv" : "the default team");
         }
         catch (Exception ex)
         {
