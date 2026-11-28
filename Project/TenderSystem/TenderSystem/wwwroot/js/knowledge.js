@@ -19,40 +19,6 @@
     });
   }
 
-  var fileInput = document.getElementById('kbFile');
-  var drop = document.getElementById('kbDrop');
-  var fileName = document.getElementById('kbFileName');
-  if (fileInput && drop) {
-    fileInput.addEventListener('change', function () {
-      fileName.textContent = fileInput.files.length ? fileInput.files[0].name : '';
-    });
-    ['dragenter', 'dragover'].forEach(function (name) {
-      drop.addEventListener(name, function (event) { event.preventDefault(); drop.classList.add('is-dragging'); });
-    });
-    ['dragleave', 'drop'].forEach(function (name) {
-      drop.addEventListener(name, function (event) { event.preventDefault(); drop.classList.remove('is-dragging'); });
-    });
-    drop.addEventListener('drop', function (event) {
-      if (!event.dataTransfer.files.length) return;
-      fileInput.files = event.dataTransfer.files;
-      fileInput.dispatchEvent(new Event('change'));
-    });
-  }
-
-  var testDialog = document.getElementById('kbTestDialog');
-  if (testDialog) {
-    document.getElementById('kbOpenTest').addEventListener('click', function () {
-      testDialog.showModal();
-      document.getElementById('tqQuestion').focus();
-    });
-    ['kbCloseTest', 'kbCancelTest'].forEach(function (id) {
-      document.getElementById(id).addEventListener('click', function () { testDialog.close(); });
-    });
-    testDialog.addEventListener('click', function (event) {
-      if (event.target === testDialog) testDialog.close();
-    });
-  }
-
   var box = document.getElementById('kbSearch');
   if (!box) return;
   var results = document.getElementById('kbResults');
@@ -84,7 +50,7 @@
       }
       data.hits.forEach(function (h) {
         var card = document.createElement('div');
-        card.className = 'kb-result';
+        card.className = 'border rounded p-2 mb-2';
         var head = document.createElement('strong');
         head.textContent = h.title + ' · passage ' + h.position + ' · score ' + h.score.toFixed(2);
         card.appendChild(head);
