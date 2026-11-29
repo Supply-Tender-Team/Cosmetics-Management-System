@@ -15,6 +15,7 @@ public sealed record EvaluationTrackingViewModel
     public bool CanManageSupplierResults { get; init; }
     public bool SupplierResultsSent { get; init; }
     public bool CanSendReportToManager { get; init; }
+    public int? ReturnedReportDecisionId { get; init; }
     public int ClarificationThreadCount { get; init; }
     public int ReadyConfirmationsCompleted { get; init; }
     public int ReadyConfirmationsRequired { get; init; }

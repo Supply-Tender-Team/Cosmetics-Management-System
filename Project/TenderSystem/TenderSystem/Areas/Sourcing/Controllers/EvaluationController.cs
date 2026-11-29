@@ -213,8 +213,10 @@ public partial class EvaluationController : Controller
             : await _db.TenderApprovals.AsNoTracking()
                 .Where(approval => reportIds.Contains(approval.ReportId))
                 .OrderByDescending(approval => approval.DecidedAt)
+                .ThenByDescending(approval => approval.Id)
                 .Select(approval => new
                 {
+                    approval.Id,
                     approval.ReportId,
                     approval.Level,
                     approval.Decision,
@@ -461,8 +463,17 @@ public partial class EvaluationController : Controller
             latestReportStageDetails = $"Prepared by {latestReport.PreparedBy}; report #{latestReport.Id}.";
         }
 
+        var awaitingManagerReview = tender.Status == Statuses.TenderStatus.AwaitingManagerReview;
+        var reportWasReturned = latestReport?.Status == Statuses.ReportStatus.ReturnedForReview;
+        if (reportWasReturned)
+            latestReportStatus = "Returned";
+
         var managerReviewDetails = string.Empty;
-        if (latestManagerApproval is not null)
+        if (awaitingManagerReview)
+        {
+            managerReviewDetails = "The report is in the Sourcing Manager review queue.";
+        }
+        else if (latestManagerApproval is not null)
         {
             managerReviewDetails = $"{latestManagerApproval.Decision} by {latestManagerApproval.DecidedBy}. {latestManagerApproval.Comment}";
         }
@@ -470,18 +481,14 @@ public partial class EvaluationController : Controller
         {
             managerReviewDetails = "Report has not been submitted for manager review.";
         }
-        else if (tender.Status == Statuses.TenderStatus.AwaitingManagerReview)
-        {
-            managerReviewDetails = "The report is in the Sourcing Manager review queue.";
-        }
         else
         {
             managerReviewDetails = "The completed report is ready to send to the Sourcing Manager.";
         }
 
-        var managerCompletedCount = latestManagerApproval is null ? 0 : 1;
+        var managerCompletedCount = awaitingManagerReview || latestManagerApproval is null ? 0 : 1;
         var managerTotalCount = latestReport?.SubmittedAt.HasValue == true ? 1 : 0;
-        var managerLastUpdated = latestManagerApproval?.DecidedAt ?? latestReport?.SubmittedAt;
+        var managerLastUpdated = awaitingManagerReview ? latestReport?.SubmittedAt : latestManagerApproval?.DecidedAt ?? latestReport?.SubmittedAt;
         var stages = new List<EvaluationTrackingViewModel.StageProgress>
         {
             new("Technical evaluation", "Technical Representative", GetStageStatus(completedTechnicalBids, eligibleCount), completedTechnicalBids, eligibleCount,
@@ -496,7 +503,7 @@ public partial class EvaluationController : Controller
             new("Unified evaluation report", "Evaluation Committee", latestReportStatus,
                 latestReportCount, 1, latestReport?.SubmittedAt ?? latestReport?.CreatedAt,
                 latestReportStageDetails),
-            new("Sourcing Manager review", "Sourcing Manager", GetTrackingManagerDecision(latestManagerApproval?.Decision),
+            new("Sourcing Manager review", "Sourcing Manager", GetTrackingManagerDecision(awaitingManagerReview ? null : latestManagerApproval?.Decision),
                 managerCompletedCount, managerTotalCount, managerLastUpdated, managerReviewDetails)
         };
 
@@ -570,9 +577,8 @@ public partial class EvaluationController : Controller
             latestReport.TechnicalSummary,
             latestReport.FinancialSummary,
             latestReport.Justification,
-            latestManagerApproval?.Decision ?? (latestReport.SubmittedAt.HasValue
-                ? tender.Status == Statuses.TenderStatus.AwaitingManagerReview ? "Awaiting manager review" : "Ready to send to manager"
-                : "Not submitted"),
+            awaitingManagerReview ? "Awaiting manager review" : latestManagerApproval?.Decision
+                ?? (latestReport.SubmittedAt.HasValue ? "Ready to send to manager" : "Not submitted"),
             latestManagerApproval?.DecidedAt,
             latestManagerApproval?.Comment,
             latestManagerApproval?.SelectedBidId is int selectedBidId
@@ -604,6 +610,12 @@ public partial class EvaluationController : Controller
                 && latestReport.Status == Statuses.ReportStatus.RecommendationPending
                 && latestReport.SubmittedAt.HasValue
                 && tender.Status == Statuses.TenderStatus.UnderEvaluation,
+            ReturnedReportDecisionId = reportWasReturned
+                && tender.Status == Statuses.TenderStatus.UnderEvaluation
+                && latestManagerApproval?.Decision == Statuses.ApprovalDecision.Returned
+                && await _db.Tenders.AnyAsync(row => row.Id == tender.Id
+                    && row.CreatedByUserId == User.FindFirstValue(ClaimTypes.NameIdentifier), cancellationToken)
+                    ? latestManagerApproval.Id : null,
             ClarificationThreadCount = clarificationThreadCount,
             Notice = bids.Count == 0 ? "This tender has no submitted bids to track." : null
         });
@@ -672,6 +684,101 @@ public partial class EvaluationController : Controller
         }
 
         return RedirectToAction(nameof(Index), new { tenderId });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ReviseAndResendReport(
+        int tenderId, int reportId, int returnDecisionId, string? correction, CancellationToken cancellationToken)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(userId)) return Challenge();
+
+        var destination = RedirectToAction(nameof(Index), controllerName: null, routeValues: new { tenderId }, fragment: "evaluation-report");
+        correction = correction?.Trim();
+        if (string.IsNullOrWhiteSpace(correction) || correction.Length > 2000)
+        {
+            TempData["EvaluationTrackingError"] = "Enter a correction of up to 2,000 characters before resending.";
+            return destination;
+        }
+
+        string tenderNumber;
+        await using (var transaction = await _db.Database.BeginTransactionAsync(
+            System.Data.IsolationLevel.Serializable, cancellationToken))
+        {
+            var tender = await _db.Tenders.SingleOrDefaultAsync(row => row.Id == tenderId, cancellationToken);
+            if (tender is null) return NotFound();
+            if (tender.CreatedByUserId != userId) return Forbid();
+
+            var report = await _db.EvaluationReports
+                .Where(row => row.TenderId == tenderId)
+                .OrderByDescending(row => row.CreatedAt)
+                .ThenByDescending(row => row.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+            var lastDecision = await _db.TenderApprovals.AsNoTracking()
+                .Where(row => row.TenderId == tenderId && row.ReportId == reportId
+                    && row.Level == Statuses.ApprovalLevel.Manager)
+                .OrderByDescending(row => row.DecidedAt)
+                .ThenByDescending(row => row.Id)
+                .Select(row => new { row.Id, row.Decision })
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (tender.Status != Statuses.TenderStatus.UnderEvaluation
+                || report is null || report.Id != reportId
+                || report.Status != Statuses.ReportStatus.ReturnedForReview
+                || lastDecision is null || lastDecision.Id != returnDecisionId
+                || lastDecision.Decision != Statuses.ApprovalDecision.Returned)
+            {
+                TempData["EvaluationTrackingError"] = "The report is no longer awaiting this correction. Review its current status.";
+                return destination;
+            }
+
+            var recommendationIsValid = await _db.Bids.AnyAsync(bid => bid.Id == report.RecommendedBidId
+                && bid.TenderId == tenderId
+                && (bid.Status == Statuses.BidStatus.Compliant || bid.Status == Statuses.BidStatus.Accepted),
+                cancellationToken);
+            if (!recommendationIsValid)
+            {
+                TempData["EvaluationTrackingError"] = "The committee recommendation is missing or no longer eligible. Contact the Evaluation Committee before resending.";
+                return destination;
+            }
+
+            // The Manager report already displays the saved justification.
+            // Keep the committee's original text and label the officer's correction.
+            var submittedAt = DateTime.UtcNow;
+            var correctionText = $"Sourcing Officer correction ({submittedAt:dd MMM yyyy, HH:mm} UTC): {correction}";
+            report.Justification = string.IsNullOrWhiteSpace(report.Justification)
+                ? correctionText
+                : report.Justification.TrimEnd() + "\n\n" + correctionText;
+            report.Status = Statuses.ReportStatus.RecommendationPending;
+            report.SubmittedAt = submittedAt;
+            tender.Status = Statuses.TenderStatus.AwaitingManagerReview;
+            tenderNumber = tender.TenderNumber;
+
+            await _db.SaveChangesAsync(cancellationToken);
+            await _audit.LogAsync(
+                "SubmittedToManagerReview", "EvaluationReport", report.Id.ToString(),
+                $"Corrected report for {tenderNumber} resubmitted after Manager return #{returnDecisionId}.",
+                Statuses.ReportStatus.ReturnedForReview);
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        try
+        {
+            await _notifications.NotifyRoleAsync(
+                Roles.SourcingManager,
+                "EvaluationReportForManager",
+                "Corrected evaluation report ready for review",
+                $"The corrected evaluation report for {tenderNumber} was sent back for review.",
+                Url.Action("Index", "Reports", new { area = "Manager", id = tenderId }) ?? "/Manager/Reports");
+            TempData["EvaluationTrackingMessage"] = "The correction was saved and the report was sent back to the Sourcing Manager.";
+        }
+        catch
+        {
+            TempData["EvaluationTrackingMessage"] = "The corrected report is in the Manager review queue. The notification could not be delivered.";
+        }
+
+        return destination;
     }
 
     private async Task<EvaluationTrackingViewModel.SummaryStatistics> BuildStatisticsAsync(CancellationToken cancellationToken)
