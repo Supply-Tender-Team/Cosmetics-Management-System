@@ -470,6 +470,12 @@
 .tracking-bid-table td:nth-child(6) { overflow-wrap: normal; }
 .tracking-bid-table td:nth-child(5) .badge,
 .tracking-bid-table td:nth-child(6) .badge { white-space: normal; text-align: center; }
+.tracking-report-correction { margin-block: 1rem; }
+.tracking-report-correction > summary { display: inline-flex; align-items: center; list-style: none; }
+.tracking-report-correction > summary::-webkit-details-marker { display: none; }
+.tracking-report-correction > form { margin-top: .75rem; padding: 1rem; border: 1px solid var(--warm-beige); border-radius: .8rem; }
+.tracking-report-correction textarea { width: 100%; resize: vertical; }
+
 .tracking-table-scroll:focus-visible { outline: 3px solid rgba(202,142,147,.35); outline-offset: 3px; }
 
 @keyframes trackingEnter {

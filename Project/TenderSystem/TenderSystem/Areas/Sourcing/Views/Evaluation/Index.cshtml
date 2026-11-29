@@ -513,9 +513,25 @@
                     }
                     @if (!string.IsNullOrWhiteSpace(Model.LatestReport.ManagerComment))
                     {
-                        <p>@Model.LatestReport.ManagerComment</p>
+                        <p><strong>Manager note:</strong> @Model.LatestReport.ManagerComment</p>
                     }
                 </div>
+                @if (Model.ReturnedReportDecisionId is int returnDecisionId)
+                {
+                    <details class="tracking-report-correction">
+                        <summary class="btn btn-brand"><i class="bi bi-arrow-return-left me-2" aria-hidden="true"></i>Return to Sourcing Manager</summary>
+                        <form asp-area="Sourcing" asp-controller="Evaluation" asp-action="ReviseAndResendReport" method="post">
+                            <input type="hidden" name="tenderId" value="@Model.SelectedTender.Id" />
+                            <input type="hidden" name="reportId" value="@Model.LatestReport.Id" />
+                            <input type="hidden" name="returnDecisionId" value="@returnDecisionId" />
+                            <label for="report-correction" class="form-label fw-semibold">Correct the returned report</label>
+                            <p id="report-correction-help" class="mb-2">Address the Manager’s note above. Your correction is added to the report alongside the committee’s recommendation.</p>
+                            <textarea id="report-correction" name="correction" class="form-control mb-3" rows="4" required maxlength="2000"
+                                      aria-describedby="report-correction-help"></textarea>
+                            <button type="submit" class="btn btn-brand"><i class="bi bi-send me-2" aria-hidden="true"></i>Save correction and return report</button>
+                        </form>
+                    </details>
+                }
                 <div class="tracking-report-handoff">
                     <div><strong>Clarification history</strong><span>@Model.ClarificationThreadCount thread(s) linked to this tender and its offers. The Manager review page includes their questions and replies.</span></div>
                     @if (Model.CanSendReportToManager)
